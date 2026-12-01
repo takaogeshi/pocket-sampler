@@ -1,0 +1,1208 @@
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Pocket Sampler</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#15181b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sampler">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: hardware panel — transport rail on top, 4x4 pads beside a voice editor, step grid along the base */
+:root{
+  --edge:#0b0d0f;
+  --panel:#15181b;
+  --panel2:#1d2126;
+  --panel3:#262c32;
+  --line:#343c44;
+  --line2:#454f58;
+  --ink:#e8ecef;
+  --ink2:#93a0aa;
+  --ink3:#5f6b74;
+  --led:#ffb02e;
+  --cue:#3fd69c;
+  --hot:#ff5a44;
+  --f-disp:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:
+    radial-gradient(120% 80% at 50% -10%, #20262c 0%, var(--edge) 70%) fixed,
+    var(--edge);
+  color:var(--ink);
+  font-family:var(--f-disp);
+  -webkit-text-size-adjust:100%;
+}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--led);outline-offset:2px}
+
+.rig{
+  max-width:1180px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:18px 28px;
+  display:flex;flex-direction:column;gap:14px;
+}
+
+/* ---- rail ---- */
+.rail{
+  display:flex;flex-wrap:wrap;align-items:center;gap:14px 18px;
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  border:1px solid var(--line);border-radius:12px;
+  padding:12px 14px;
+  box-shadow:0 1px 0 #ffffff0d inset, 0 8px 24px #0006;
+}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand b{font-family:var(--f-disp);font-weight:700;letter-spacing:.14em;font-size:13px;text-transform:uppercase}
+.brand small{display:block;font-family:var(--f-mono);font-size:10px;color:var(--ink3);letter-spacing:.08em}
+.lamp{width:9px;height:9px;border-radius:50%;background:#3a3f45;box-shadow:0 0 0 1px #0008 inset}
+.lamp.on{background:var(--cue);box-shadow:0 0 10px #3fd69c99}
+.lamp.rec.on{background:var(--hot);box-shadow:0 0 10px #ff5a4499}
+
+.group{display:flex;align-items:center;gap:8px}
+.btn{
+  background:linear-gradient(180deg,var(--panel3),#1b2026);
+  border:1px solid var(--line2);border-radius:8px;
+  padding:8px 12px;font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--ink);
+  box-shadow:0 1px 0 #ffffff12 inset,0 2px 4px #0005;
+}
+.btn:active{transform:translateY(1px)}
+.btn.sm{padding:6px 9px;font-size:10px}
+.btn.on{background:linear-gradient(180deg,#3b2c10,#2a1f0a);border-color:#6b4f16;color:var(--led)}
+.btn.play.on{background:linear-gradient(180deg,#113228,#0c241c);border-color:#1d6b52;color:var(--cue)}
+.btn.rec.on{background:linear-gradient(180deg,#3a1510,#280d09);border-color:#7a2a1e;color:var(--hot)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+.readout{
+  font-family:var(--f-mono);font-variant-numeric:tabular-nums;
+  background:#0d1013;border:1px solid var(--line);border-radius:8px;
+  padding:6px 10px;min-width:74px;text-align:center;
+  box-shadow:0 2px 6px #0007 inset;
+}
+.readout b{display:block;font-size:17px;font-weight:600;color:var(--led);line-height:1.1}
+.readout span{display:block;font-size:9px;letter-spacing:.14em;color:var(--ink3)}
+.slim{display:flex;flex-direction:column;gap:3px}
+.slim label{font-family:var(--f-mono);font-size:9px;letter-spacing:.12em;color:var(--ink3)}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;height:4px;border-radius:3px;
+  background:linear-gradient(90deg,var(--led) 0 var(--p,50%),#2c3338 var(--p,50%) 100%);
+  width:100%;margin:0;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+  background:linear-gradient(180deg,#e9edf0,#9aa6af);border:1px solid #000;
+  box-shadow:0 1px 3px #000a;
+}
+input[type=range]::-moz-range-thumb{
+  width:15px;height:15px;border-radius:50%;border:1px solid #000;
+  background:linear-gradient(180deg,#e9edf0,#9aa6af);
+}
+
+/* ---- deck ---- */
+.deck{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:14px;align-items:start}
+.bay{
+  background:linear-gradient(180deg,var(--panel2),var(--panel));
+  border:1px solid var(--line);border-radius:12px;padding:14px;
+  box-shadow:0 1px 0 #ffffff0d inset,0 8px 24px #0006;
+  min-width:0;
+}
+.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.pad{
+  position:relative;aspect-ratio:1.22;max-width:100%;border-radius:11px;
+  border:1px solid #0009;
+  background:
+    linear-gradient(180deg,hsl(var(--h) 46% 26%),hsl(var(--h) 44% 16%));
+  box-shadow:0 1px 0 hsl(var(--h) 50% 40% / .5) inset, 0 4px 10px #0007;
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:9px;text-align:left;touch-action:manipulation;overflow:hidden;
+  transition:transform .05s ease, box-shadow .12s ease;
+}
+.pad .nm{font-family:var(--f-mono);font-size:11px;font-weight:600;letter-spacing:.04em;color:hsl(var(--h) 70% 86%);line-height:1.15}
+.pad .ky{font-family:var(--f-mono);font-size:9px;color:hsl(var(--h) 30% 62%);letter-spacing:.1em}
+.pad .dot{position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:#0006;box-shadow:0 0 0 1px #0007 inset}
+.pad.sel{border-color:var(--led);box-shadow:0 0 0 1px var(--led) inset,0 1px 0 hsl(var(--h) 50% 40% / .5) inset,0 4px 10px #0007}
+.pad.hit{transform:translateY(2px) scale(.985);background:linear-gradient(180deg,hsl(var(--h) 62% 44%),hsl(var(--h) 56% 28%))}
+.pad.hit .dot{background:#fff;box-shadow:0 0 10px #fff9}
+.pad.mut{filter:grayscale(.75) brightness(.6)}
+.pad.user .ky::after{content:" ·SMP";color:var(--led)}
+
+.padfoot{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.hint{font-family:var(--f-mono);font-size:10px;color:var(--ink3);letter-spacing:.04em}
+
+/* ---- editor ---- */
+.edhead{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.edhead h2{margin:0;font-size:14px;letter-spacing:.1em;text-transform:uppercase;font-weight:700}
+.edhead em{font-family:var(--f-mono);font-size:10px;font-style:normal;color:var(--ink3);margin-left:auto}
+#wave{width:100%;height:84px;display:block;border-radius:8px;background:#0c0f12;border:1px solid var(--line);touch-action:none;cursor:ew-resize}
+.knobs{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:12px}
+.knob label{display:flex;justify-content:space-between;font-family:var(--f-mono);font-size:9px;letter-spacing:.1em;color:var(--ink3);margin-bottom:4px}
+.knob label i{font-style:normal;color:var(--ink2)}
+.toggles{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.srcline{margin-top:12px;font-family:var(--f-mono);font-size:10px;color:var(--ink3);line-height:1.6;word-break:break-all}
+.srcline b{color:var(--ink2);font-weight:500}
+
+/* ---- sequencer ---- */
+.seqhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+.seqhead h2{margin:0;font-size:14px;letter-spacing:.1em;text-transform:uppercase;font-weight:700}
+.seqscroll{overflow-x:auto;overflow-y:hidden;margin:0 -4px;padding:0 4px 4px}
+.seq{display:grid;gap:3px;min-width:max-content}
+.row{display:grid;grid-template-columns:84px repeat(var(--steps),minmax(17px,1fr));gap:3px;align-items:center}
+.rlab{
+  display:flex;align-items:center;gap:5px;position:sticky;left:0;z-index:2;
+  background:var(--panel);padding:2px 6px 2px 2px;border-radius:5px;
+}
+.rlab .chip{width:8px;height:8px;border-radius:2px;background:hsl(var(--h) 55% 50%);flex:none}
+.rlab .t{font-family:var(--f-mono);font-size:9.5px;letter-spacing:.02em;color:var(--ink2);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:none;border:0;padding:0}
+.rlab.sel .t{color:var(--led)}
+.rlab .m{font-family:var(--f-mono);font-size:8px;line-height:1;padding:3px 4px;border-radius:3px;border:1px solid var(--line2);background:#1b2025;color:var(--ink3)}
+.rlab .m.on{background:#3a1510;border-color:#7a2a1e;color:var(--hot)}
+.cell{
+  height:21px;border-radius:4px;border:1px solid #0007;
+  background:#191e23;padding:0;
+}
+.cell.beat{background:#1f252b}
+.cell.on{background:hsl(var(--h) 52% 46%);box-shadow:0 1px 0 #ffffff22 inset}
+.cell.acc{background:hsl(var(--h) 72% 62%);box-shadow:0 0 0 1px #fff4 inset}
+.cell.cur{outline:1px solid var(--led);outline-offset:0}
+.playhead{display:grid;grid-template-columns:84px repeat(var(--steps),minmax(17px,1fr));gap:3px;margin-bottom:2px}
+.ph{height:3px;border-radius:2px;background:#20262c}
+.ph.cur{background:var(--led);box-shadow:0 0 8px #ffb02e88}
+
+.help{font-family:var(--f-mono);font-size:10px;color:var(--ink3);line-height:1.7}
+.help kbd{background:#1b2025;border:1px solid var(--line2);border-radius:3px;padding:1px 4px;color:var(--ink2)}
+#msg{font-family:var(--f-mono);font-size:10px;color:var(--led);min-height:14px;letter-spacing:.04em}
+
+@media (max-width:860px){
+  .deck{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){
+  .pad{transition:none}
+}
+</style>
+
+<div class="rig">
+  <header class="rail">
+    <div class="brand">
+      <span class="lamp" id="lampPlay"></span>
+      <span class="lamp rec" id="lampRec"></span>
+      <span><b>Pocket Sampler</b><small>16 PAD · STEP SEQ</small></span>
+    </div>
+
+    <div class="group">
+      <button class="btn play" id="bPlay">▶ play</button>
+      <button class="btn" id="bStop">■ stop</button>
+      <button class="btn rec" id="bArm" title="再生中にパッドを叩くとステップに記録">● rec</button>
+    </div>
+
+    <div class="group">
+      <button class="btn sm" id="bpmDn">−</button>
+      <div class="readout"><b id="bpmVal">96</b><span>BPM</span></div>
+      <button class="btn sm" id="bpmUp">+</button>
+      <button class="btn sm" id="bTap">tap</button>
+    </div>
+
+    <div class="group slim" style="min-width:108px">
+      <label for="swing">SWING <span id="swingVal">18%</span></label>
+      <input type="range" id="swing" min="0" max="60" step="1" value="18">
+    </div>
+
+    <div class="group slim" style="min-width:108px">
+      <label for="vol">MASTER <span id="volVal">80</span></label>
+      <input type="range" id="vol" min="0" max="100" step="1" value="80">
+    </div>
+  </header>
+
+  <main class="deck">
+    <section class="bay">
+      <div class="pads" id="pads"></div>
+      <div class="padfoot">
+        <button class="btn sm" id="bLoad">⇧ load sample</button>
+        <button class="btn sm" id="bSlice">⇧ slice to 16 pads</button>
+        <button class="btn sm rec" id="bMic">● sample mic</button>
+        <button class="btn sm" id="bReset">reset pad</button>
+        <button class="btn sm" id="bInstall" hidden>⤓ install</button>
+        <span class="hint">音源ファイルをこのページにドロップしてもOK</span>
+      </div>
+      <div id="msg" style="margin-top:8px"></div>
+    </section>
+
+    <aside class="bay">
+      <div class="edhead">
+        <h2 id="edName">KICK</h2>
+        <em id="edKey">key 1</em>
+      </div>
+      <canvas id="wave" aria-label="選択中のパッドの波形"></canvas>
+      <div class="knobs" id="knobs"></div>
+      <div class="toggles">
+        <button class="btn sm" id="tRev">reverse</button>
+        <button class="btn sm" id="tLoop">loop</button>
+        <button class="btn sm" id="tMute">mute</button>
+        <button class="btn sm" id="tTrim">trim reset</button>
+      </div>
+      <div class="srcline" id="edSrc"></div>
+    </aside>
+  </main>
+
+  <section class="bay">
+    <div class="seqhead">
+      <h2>Sequencer</h2>
+      <button class="btn sm" id="bSteps">16 steps</button>
+      <button class="btn sm" id="bClearTrk">clear track</button>
+      <button class="btn sm" id="bClearAll">clear all</button>
+      <span style="margin-left:auto;display:flex;gap:8px;align-items:center">
+        <select class="btn sm" id="loops" aria-label="書き出すループ回数">
+          <option value="1">×1</option>
+          <option value="2" selected>×2</option>
+          <option value="4">×4</option>
+        </select>
+        <button class="btn sm" id="bBounce">⤓ export loop</button>
+      </span>
+    </div>
+    <div class="seqscroll">
+      <div class="playhead" id="phead"></div>
+      <div class="seq" id="seq"></div>
+    </div>
+  </section>
+
+  <footer class="help">
+    パッド: <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> / <kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd> / <kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><kbd>F</kbd> / <kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd><kbd>V</kbd> ・ <kbd>space</kbd> 再生/停止 ・ ステップは1回押しでON、もう1回でアクセント
+  </footer>
+</div>
+
+<input type="file" id="file" accept="audio/*" multiple hidden>
+
+<script>
+(function(){
+"use strict";
+
+/* ================= model ================= */
+var NAMES=['KICK','SUB','TOM L','TOM H','SNARE','CLAP','RIM','PERC','HAT','OPEN HAT','CRASH','NOISE','STAB','ZAP','BLIP','COWBELL'];
+var KEYS=['1','2','3','4','q','w','e','r','a','s','d','f','z','x','c','v'];
+var HUES=[28,28,28,28,352,352,352,352,186,186,186,186,268,268,268,268];
+var MAXSTEPS=32;
+
+var pads=[];
+for(var i=0;i<16;i++){
+  pads.push({name:NAMES[i],src:'内蔵キット',kind:'kit',buf:null,rev:null,peaks:null,
+    vol:0.9,pitch:0,pan:0,filt:18000,atk:0,rel:40,start:0,end:1,
+    reverse:false,loop:false,mute:false,voice:null});
+}
+
+var seq=[];
+for(i=0;i<16;i++) seq.push(new Uint8Array(MAXSTEPS));
+function seedPattern(){
+  var put=function(t,arr,v){ for(var k=0;k<arr.length;k++) seq[t][arr[k]]=v||1; };
+  put(0,[0,8],2); put(0,[4,12],1); put(0,[10],1);          // kick
+  put(1,[0],2); put(1,[6,14],1);                            // sub
+  put(4,[12],2); put(4,[4],1);                              // snare
+  put(5,[12],1);                                            // clap
+  put(8,[1,3,5,7,9,11,13,15],1);                            // hat
+  put(9,[14],1);                                            // open hat
+  put(12,[2,10],1);                                         // stab
+}
+seedPattern();
+
+var bpm=96, swing=18, steps=16, master=0.8, sel=0;
+var playing=false, armed=false, step=0, nextTime=0, timer=null, startedAt=0;
+var bounceLeft=null, bounceRec=null;
+var ctx=null, out=null, comp=null, recDest=null, downloads=null;
+
+/* ================= dom ================= */
+var $=function(id){return document.getElementById(id)};
+var padsEl=$('pads'), seqEl=$('seq'), pheadEl=$('phead'), waveEl=$('wave');
+var msgT=null;
+function msg(s){ $('msg').textContent=s||''; if(msgT)clearTimeout(msgT); if(s) msgT=setTimeout(function(){$('msg').textContent='';},4000); }
+
+/* ================= kit synthesis ================= */
+function noise(n){var a=new Float32Array(n);for(var i=0;i<n;i++)a[i]=Math.random()*2-1;return a}
+function lpf(a,c){var y=0;for(var i=0;i<a.length;i++){y+=(a[i]-y)*c;a[i]=y}return a}
+function hpf(a,c){var y=0;for(var i=0;i<a.length;i++){y+=(a[i]-y)*c;a[i]=a[i]-y}return a}
+function soft(d){for(var i=0;i<d.length;i++){var x=d[i]*0.9;d[i]=x/(1+Math.abs(x)*0.35)}}
+function fadeTail(d,n){var L=d.length;for(var i=L-n;i<L;i++){if(i<0)continue;d[i]*=(L-i)/n}}
+var TAU=Math.PI*2;
+
+function buildKit(oc){
+  var sr=oc.sampleRate, out=[];
+  function mk(sec){return oc.createBuffer(1,Math.max(2,Math.ceil(sec*sr)),sr)}
+  var b,d,i,t,n,ph;
+
+  // 0 KICK
+  b=mk(0.62); d=b.getChannelData(0); ph=0;
+  for(i=0;i<d.length;i++){t=i/sr; var f=46+102*Math.exp(-t*33); ph+=TAU*f/sr;
+    d[i]=(Math.sin(ph)+0.09*Math.sin(ph*2))*Math.exp(-t*6.2)+Math.exp(-t*200)*0.3*(Math.random()*2-1)}
+  soft(d); out.push(b);
+
+  // 1 SUB
+  b=mk(0.7); d=b.getChannelData(0); ph=0;
+  for(i=0;i<d.length;i++){t=i/sr; ph+=TAU*55/sr; var e=Math.min(1,t/0.006)*Math.exp(-t*3.4);
+    d[i]=(Math.sin(ph)*0.9+Math.sin(ph*2)*0.12+Math.sin(ph*3)*0.05)*e}
+  soft(d); out.push(b);
+
+  // 2 TOM L  3 TOM H
+  [[112,78,9.5,0.44],[214,152,11,0.34]].forEach(function(p){
+    b=mk(p[3]); d=b.getChannelData(0); ph=0;
+    var nz=lpf(noise(d.length),0.3);
+    for(i=0;i<d.length;i++){t=i/sr; var f=p[1]+(p[0]-p[1])*Math.exp(-t*22); ph+=TAU*f/sr;
+      d[i]=Math.sin(ph)*Math.exp(-t*p[2])+nz[i]*Math.exp(-t*90)*0.25}
+    soft(d); out.push(b);
+  });
+
+  // 4 SNARE
+  b=mk(0.34); d=b.getChannelData(0);
+  n=hpf(noise(d.length),0.42);
+  for(i=0;i<d.length;i++){t=i/sr;
+    d[i]=n[i]*Math.exp(-t*23)*0.8+Math.sin(TAU*186*t)*Math.exp(-t*19)*0.45+Math.sin(TAU*276*t)*Math.exp(-t*21)*0.22}
+  soft(d); out.push(b);
+
+  // 5 CLAP
+  b=mk(0.4); d=b.getChannelData(0);
+  n=hpf(lpf(noise(d.length),0.55),0.3);
+  var taps=[0,0.009,0.018,0.027];
+  for(i=0;i<d.length;i++){t=i/sr; var a=0;
+    for(var k=0;k<taps.length;k++){var dt=t-taps[k]; if(dt>=0)a+=Math.exp(-dt*(k===3?16:160))*(k===3?0.75:1)}
+    d[i]=n[i]*a*0.55}
+  soft(d); out.push(b);
+
+  // 6 RIM
+  b=mk(0.1); d=b.getChannelData(0);
+  n=hpf(noise(d.length),0.6);
+  for(i=0;i<d.length;i++){t=i/sr;
+    d[i]=(Math.sin(TAU*1720*t)*0.5+Math.sin(TAU*2630*t)*0.3+n[i]*0.5)*Math.exp(-t*85)}
+  soft(d); out.push(b);
+
+  // 7 PERC
+  b=mk(0.24); d=b.getChannelData(0);
+  n=hpf(lpf(noise(d.length),0.2),0.08);
+  for(i=0;i<d.length;i++){t=i/sr;
+    d[i]=n[i]*Math.exp(-t*26)*0.8+Math.sin(TAU*430*t)*Math.exp(-t*30)*0.3}
+  soft(d); out.push(b);
+
+  // 8 HAT  9 OPEN
+  [[0.13,62],[0.62,7.5]].forEach(function(p){
+    b=mk(p[0]); d=b.getChannelData(0);
+    n=hpf(noise(d.length),0.72);
+    for(i=0;i<d.length;i++){t=i/sr;
+      d[i]=(n[i]*0.8+Math.sin(TAU*7400*t)*0.12)*Math.exp(-t*p[1])*0.75}
+    fadeTail(d,Math.floor(sr*0.01)); soft(d); out.push(b);
+  });
+
+  // 10 CRASH
+  b=mk(1.8); d=b.getChannelData(0);
+  n=hpf(noise(d.length),0.55);
+  var n2=hpf(noise(d.length),0.3);
+  for(i=0;i<d.length;i++){t=i/sr;
+    d[i]=(n[i]*0.7+n2[i]*0.3)*Math.min(1,t/0.004)*Math.exp(-t*2.1)*0.6}
+  fadeTail(d,Math.floor(sr*0.05)); soft(d); out.push(b);
+
+  // 11 NOISE sweep
+  b=mk(0.9); d=b.getChannelData(0);
+  n=noise(d.length); var y=0;
+  for(i=0;i<d.length;i++){t=i/sr; var c=0.02+0.5*Math.exp(-t*3.2); y+=(n[i]-y)*c;
+    d[i]=y*Math.exp(-t*2.6)*0.9}
+  soft(d); out.push(b);
+
+  // 12 STAB (Am)
+  b=mk(0.75); d=b.getChannelData(0);
+  var freqs=[220,261.63,329.63,440], phs=[0,0,0,0], ys=0;
+  for(i=0;i<d.length;i++){t=i/sr; var s=0;
+    for(var j=0;j<freqs.length;j++){phs[j]+=freqs[j]/sr; var fr=phs[j]%1; s+=(fr*2-1)*(j===3?0.4:1)}
+    s/=3.4; var cc=0.05+0.45*Math.exp(-t*7); ys+=(s-ys)*cc;
+    d[i]=ys*Math.min(1,t/0.004)*Math.exp(-t*3.6)}
+  soft(d); out.push(b);
+
+  // 13 ZAP
+  b=mk(0.38); d=b.getChannelData(0); ph=0;
+  for(i=0;i<d.length;i++){t=i/sr; var fz=110+1500*Math.exp(-t*11); ph+=fz/sr; var fr2=ph%1;
+    d[i]=(fr2*2-1)*Math.exp(-t*9)*0.75}
+  soft(d); out.push(b);
+
+  // 14 BLIP
+  b=mk(0.18); d=b.getChannelData(0);
+  for(i=0;i<d.length;i++){t=i/sr;
+    d[i]=(Math.sign(Math.sin(TAU*880*t))*0.5+Math.sin(TAU*1760*t)*0.3)*Math.exp(-t*26)*0.6}
+  fadeTail(d,Math.floor(sr*0.006)); soft(d); out.push(b);
+
+  // 15 COWBELL
+  b=mk(0.42); d=b.getChannelData(0);
+  for(i=0;i<d.length;i++){t=i/sr; var e2=Math.min(1,t/0.002)*Math.exp(-t*12);
+    d[i]=(Math.sign(Math.sin(TAU*540*t))*0.45+Math.sign(Math.sin(TAU*800*t))*0.45)*e2*0.55}
+  soft(d); out.push(b);
+
+  return out;
+}
+
+/* ================= buffers ================= */
+function reverseBuf(oc,buf){
+  var r=oc.createBuffer(buf.numberOfChannels,buf.length,buf.sampleRate);
+  for(var c=0;c<buf.numberOfChannels;c++){
+    var s=buf.getChannelData(c), d=r.getChannelData(c), L=buf.length;
+    for(var i=0;i<L;i++) d[i]=s[L-1-i];
+  }
+  return r;
+}
+function peaksOf(buf,n){
+  var ch=buf.getChannelData(0), L=ch.length, out=new Float32Array(n), bs=Math.max(1,Math.floor(L/n));
+  for(var i=0;i<n;i++){
+    var a=i*bs, b=Math.min(L,a+bs), m=0;
+    for(var j=a;j<b;j++){var v=ch[j]<0?-ch[j]:ch[j]; if(v>m)m=v}
+    out[i]=m;
+  }
+  return out;
+}
+function setBuf(i,buf,label,s0,s1,keepTrim){
+  var p=pads[i], oc=ctx||offlineStub();
+  p.buf=buf; p.rev=reverseBuf(oc,buf); p.peaks=peaksOf(buf,600);
+  p.src=label;
+  if(!keepTrim){ p.start=s0||0; p.end=(s1===undefined?1:s1); }
+}
+var _stub=null;
+function offlineStub(){
+  if(!_stub){ var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext; _stub=new OC(1,1,44100); }
+  return _stub;
+}
+
+/* ================= audio graph ================= */
+function audio(){
+  if(!ctx){
+    var AC=window.AudioContext||window.webkitAudioContext;
+    ctx=new AC();
+    out=ctx.createGain(); out.gain.value=master;
+    comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=-9; comp.ratio.value=3.5; comp.attack.value=0.004; comp.release.value=0.22;
+    out.connect(comp); comp.connect(ctx.destination);
+  }
+  if(ctx.state==='suspended') ctx.resume();
+  return ctx;
+}
+
+function fire(c,dest,i,when,vel,live){
+  var p=pads[i];
+  if(!p.buf||p.mute) return;
+  if(live&&p.voice){
+    try{ p.voice.g.gain.cancelScheduledValues(when);
+      p.voice.g.gain.setTargetAtTime(0.0001,when,0.004);
+      p.voice.src.stop(when+0.05); }catch(e){}
+    p.voice=null;
+  }
+  var src=c.createBufferSource();
+  src.buffer=p.reverse?p.rev:p.buf;
+  var rate=Math.pow(2,p.pitch/12);
+  src.playbackRate.value=rate;
+  var g=c.createGain();
+  var flt=c.createBiquadFilter(); flt.type='lowpass'; flt.frequency.value=p.filt; flt.Q.value=0.5;
+  src.connect(flt); flt.connect(g);
+  if(c.createStereoPanner){ var pn=c.createStereoPanner(); pn.pan.value=p.pan; g.connect(pn); pn.connect(dest); }
+  else g.connect(dest);
+
+  var dur=p.buf.duration;
+  var a=Math.min(p.start,p.end)*dur, b=Math.max(p.start,p.end)*dur;
+  if(p.reverse){ var na=dur-b, nb=dur-a; a=na; b=nb; }
+  var seg=Math.max(0.006,b-a);
+  var peak=Math.max(0.0005,vel*p.vol);
+  var atk=Math.min(p.atk/1000,seg/rate*0.6);
+
+  g.gain.setValueAtTime(0.0005,when);
+  if(atk>0.002) g.gain.exponentialRampToValueAtTime(peak,when+atk);
+  else g.gain.setValueAtTime(peak,when+0.001);
+
+  if(p.loop){
+    src.loop=true; src.loopStart=a; src.loopEnd=b;
+    src.start(when,a);
+  }else{
+    var play=seg/rate;
+    var rel=Math.min(p.rel/1000,play*0.95);
+    var relAt=when+Math.max(atk+0.003,play-rel);
+    g.gain.setValueAtTime(peak,relAt);
+    g.gain.exponentialRampToValueAtTime(0.0005,relAt+rel+0.004);
+    src.start(when,a,play+0.02);
+  }
+  if(live){
+    p.voice={src:src,g:g};
+    src.onended=function(){ if(p.voice&&p.voice.src===src)p.voice=null };
+  }
+}
+
+function hit(i,vel){
+  var c=audio();
+  fire(c,out,i,c.currentTime+0.001,vel===undefined?1:vel,true);
+  flash(i);
+  if(armed&&playing){
+    var sd=60/bpm/4;
+    var idx=Math.round((c.currentTime-startedAt)/sd);
+    idx=((idx%steps)+steps)%steps;
+    seq[i][idx]=seq[i][idx]===2?2:1;
+    paintCell(i,idx);
+  }
+}
+function allOff(){
+  pads.forEach(function(p){ if(p.voice){ try{p.voice.src.stop()}catch(e){} p.voice=null } });
+}
+
+/* ================= transport ================= */
+function stepDur(){ return 60/bpm/4 }
+function swingOf(s){ return (s%2===1)? stepDur()*(swing/100)*0.5 : 0 }
+
+function start(){
+  var c=audio();
+  if(playing) return;
+  playing=true; step=0; nextTime=c.currentTime+0.06; startedAt=nextTime;
+  $('bPlay').classList.add('on'); $('lampPlay').classList.add('on');
+  timer=setInterval(sched,22);
+  sched();
+}
+function stop(){
+  playing=false;
+  if(timer){clearInterval(timer);timer=null}
+  if(bounceLeft!==null){
+    bounceLeft=null;
+    var r=bounceRec;
+    if(r) setTimeout(function(){ try{r.stop()}catch(e){} },500);
+  }
+  uiQ.length=0;
+  $('bPlay').classList.remove('on'); $('lampPlay').classList.remove('on');
+  allOff(); clearHead();
+}
+var uiQ=[];
+function sched(){
+  var c=audio();
+  while(nextTime < c.currentTime+0.13){
+    var sw=swingOf(step), at=nextTime+sw;
+    for(var i=0;i<16;i++){
+      var v=seq[i][step];
+      if(v) fire(c,out,i,at,v===2?1:0.7,true);
+    }
+    uiQ.push({s:step,t:at});
+    nextTime+=stepDur();
+    step=(step+1)%steps;
+    if(bounceLeft!==null){
+      bounceLeft--;
+      if(bounceLeft<=0){
+        var endAt=nextTime+0.05, rec=bounceRec;
+        bounceLeft=null;
+        setTimeout(function(){ stop(); setTimeout(function(){ try{rec.stop()}catch(e){} },650); },
+          Math.max(0,(endAt-c.currentTime)*1000));
+      }
+    }
+  }
+}
+function frame(){
+  if(ctx){
+    var now=ctx.currentTime;
+    while(uiQ.length && uiQ[0].t<=now+0.012){
+      var e=uiQ.shift();
+      head(e.s);
+      for(var i=0;i<16;i++) if(seq[i][e.s]) flash(i);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+var headCells=[];
+function head(s){
+  for(var i=0;i<headCells.length;i++) headCells[i].classList.toggle('cur',i===s);
+  document.querySelectorAll('.cell.cur').forEach(function(el){el.classList.remove('cur')});
+  document.querySelectorAll('.cell[data-s="'+s+'"]').forEach(function(el){el.classList.add('cur')});
+}
+function clearHead(){
+  headCells.forEach(function(el){el.classList.remove('cur')});
+  document.querySelectorAll('.cell.cur').forEach(function(el){el.classList.remove('cur')});
+}
+
+var flashT={};
+function flash(i){
+  var el=padsEl.children[i]; if(!el) return;
+  el.classList.add('hit');
+  if(flashT[i])clearTimeout(flashT[i]);
+  flashT[i]=setTimeout(function(){el.classList.remove('hit')},90);
+}
+
+/* ================= pads UI ================= */
+function buildPads(){
+  padsEl.innerHTML='';
+  for(var i=0;i<16;i++){
+    var b=document.createElement('button');
+    b.className='pad'; b.style.setProperty('--h',HUES[i]);
+    b.dataset.i=i;
+    b.innerHTML='<span class="dot"></span><span class="nm"></span><span class="ky"></span>';
+    padsEl.appendChild(b);
+  }
+  padsEl.addEventListener('pointerdown',function(e){
+    var t=e.target.closest('.pad'); if(!t)return;
+    e.preventDefault();
+    var i=+t.dataset.i;
+    select(i); hit(i,1);
+  });
+  padsEl.addEventListener('contextmenu',function(e){e.preventDefault()});
+}
+function paintPads(){
+  for(var i=0;i<16;i++){
+    var el=padsEl.children[i], p=pads[i];
+    el.querySelector('.nm').textContent=p.name;
+    el.querySelector('.ky').textContent=KEYS[i].toUpperCase();
+    el.classList.toggle('sel',i===sel);
+    el.classList.toggle('mut',p.mute);
+    el.classList.toggle('user',p.src!=='内蔵キット');
+    el.setAttribute('aria-label',p.name+' / key '+KEYS[i]);
+  }
+}
+
+/* ================= editor ================= */
+var PAR=[
+  {k:'pitch',t:'PITCH',min:-24,max:24,st:1,f:function(v){return (v>0?'+':'')+v+' st'}},
+  {k:'vol',t:'LEVEL',min:0,max:1.5,st:0.01,f:function(v){return Math.round(v*100)+'%'}},
+  {k:'pan',t:'PAN',min:-1,max:1,st:0.02,f:function(v){return Math.abs(v)<0.02?'C':(v<0?'L'+Math.round(-v*100):'R'+Math.round(v*100))}},
+  {k:'filt',t:'TONE',min:300,max:18000,st:100,f:function(v){return v>=18000?'open':(v>=1000?(v/1000).toFixed(1)+'k':v+'Hz')}},
+  {k:'atk',t:'ATTACK',min:0,max:400,st:1,f:function(v){return v+'ms'}},
+  {k:'rel',t:'DECAY',min:5,max:1500,st:5,f:function(v){return v+'ms'}}
+];
+function buildKnobs(){
+  var h=$('knobs'); h.innerHTML='';
+  PAR.forEach(function(p){
+    var d=document.createElement('div'); d.className='knob';
+    d.innerHTML='<label for="k_'+p.k+'">'+p.t+' <i id="v_'+p.k+'"></i></label>'+
+      '<input type="range" id="k_'+p.k+'" min="'+p.min+'" max="'+p.max+'" step="'+p.st+'">';
+    h.appendChild(d);
+    d.querySelector('input').addEventListener('input',function(e){
+      pads[sel][p.k]=parseFloat(e.target.value);
+      paintKnobs(); save();
+      if(p.k!=='atk'&&p.k!=='rel') hit(sel,1);
+    });
+  });
+}
+function paintKnobs(){
+  var p=pads[sel];
+  PAR.forEach(function(q){
+    var el=$('k_'+q.k); if(!el)return;
+    el.value=p[q.k];
+    el.style.setProperty('--p',((p[q.k]-q.min)/(q.max-q.min)*100)+'%');
+    $('v_'+q.k).textContent=q.f(p[q.k]);
+  });
+  $('tRev').classList.toggle('on',p.reverse);
+  $('tLoop').classList.toggle('on',p.loop);
+  $('tMute').classList.toggle('on',p.mute);
+  $('edName').textContent=p.name;
+  $('edKey').textContent='key '+KEYS[sel].toUpperCase();
+  var d=p.buf?p.buf.duration:0;
+  $('edSrc').innerHTML='<b>SOURCE</b> '+esc(p.src)+'<br><b>LEN</b> '+d.toFixed(2)+'s &nbsp; <b>TRIM</b> '+
+    (p.start*d).toFixed(2)+'s → '+(p.end*d).toFixed(2)+'s';
+}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
+function select(i){ sel=i; paintPads(); paintKnobs(); drawWave(); paintRows(); }
+
+/* wave */
+var wctx=null;
+function drawWave(){
+  var p=pads[sel], dpr=Math.min(2,window.devicePixelRatio||1);
+  var w=waveEl.clientWidth||300, h=waveEl.clientHeight||84;
+  waveEl.width=Math.floor(w*dpr); waveEl.height=Math.floor(h*dpr);
+  wctx=waveEl.getContext('2d'); wctx.setTransform(dpr,0,0,dpr,0,0);
+  wctx.clearRect(0,0,w,h);
+  var cs=getComputedStyle(document.documentElement);
+  var hue=HUES[sel];
+  // grid
+  wctx.strokeStyle='#ffffff10'; wctx.lineWidth=1;
+  for(var g=1;g<4;g++){ wctx.beginPath(); wctx.moveTo(w*g/4,0); wctx.lineTo(w*g/4,h); wctx.stroke(); }
+  if(!p.peaks){ return; }
+  // trim shade
+  var x0=p.start*w, x1=p.end*w;
+  wctx.fillStyle='#00000066';
+  wctx.fillRect(0,0,x0,h); wctx.fillRect(x1,0,w-x1,h);
+  // waveform
+  var n=p.peaks.length, mid=h/2;
+  wctx.fillStyle='hsl('+hue+' 60% 58%)';
+  for(var i=0;i<n;i++){
+    var x=i/n*w, v=p.peaks[i]*(h*0.46);
+    var inTrim=(x>=x0&&x<=x1);
+    wctx.globalAlpha=inTrim?1:0.35;
+    wctx.fillRect(x,mid-v,Math.max(1,w/n),Math.max(1,v*2));
+  }
+  wctx.globalAlpha=1;
+  // handles
+  [x0,x1].forEach(function(x){
+    wctx.strokeStyle=cs.getPropertyValue('--led')||'#ffb02e'; wctx.lineWidth=2;
+    wctx.beginPath(); wctx.moveTo(x,0); wctx.lineTo(x,h); wctx.stroke();
+  });
+}
+var drag=null;
+waveEl.addEventListener('pointerdown',function(e){
+  var r=waveEl.getBoundingClientRect(), x=(e.clientX-r.left)/r.width, p=pads[sel];
+  drag=(Math.abs(x-p.start)<Math.abs(x-p.end))?'start':'end';
+  waveEl.setPointerCapture(e.pointerId);
+  movetrim(x);
+});
+waveEl.addEventListener('pointermove',function(e){
+  if(!drag)return;
+  var r=waveEl.getBoundingClientRect();
+  movetrim((e.clientX-r.left)/r.width);
+});
+waveEl.addEventListener('pointerup',function(e){ if(drag){drag=null; hit(sel,1); save();} });
+waveEl.addEventListener('pointercancel',function(){drag=null});
+function movetrim(x){
+  x=Math.max(0,Math.min(1,x));
+  var p=pads[sel];
+  if(drag==='start') p.start=Math.min(x,p.end-0.005);
+  else p.end=Math.max(x,p.start+0.005);
+  p.start=Math.max(0,p.start); p.end=Math.min(1,p.end);
+  drawWave(); paintKnobs();
+}
+
+/* ================= sequencer UI ================= */
+function buildSeq(){
+  document.documentElement.style.setProperty('--steps',steps);
+  pheadEl.innerHTML=''; headCells=[];
+  var sp=document.createElement('div'); pheadEl.appendChild(sp);
+  for(var s=0;s<steps;s++){
+    var c=document.createElement('div'); c.className='ph';
+    pheadEl.appendChild(c); headCells.push(c);
+  }
+  seqEl.innerHTML='';
+  for(var i=0;i<16;i++){
+    var row=document.createElement('div'); row.className='row'; row.style.setProperty('--h',HUES[i]);
+    var lab=document.createElement('div'); lab.className='rlab'; lab.dataset.i=i;
+    lab.innerHTML='<span class="chip"></span><button class="t"></button><button class="m" title="ミュート">M</button>';
+    row.appendChild(lab);
+    for(var s2=0;s2<steps;s2++){
+      var cell=document.createElement('button');
+      cell.className='cell'+((s2%4===0)?' beat':'');
+      cell.dataset.i=i; cell.dataset.s=s2;
+      cell.setAttribute('aria-label',NAMES[i]+' step '+(s2+1));
+      row.appendChild(cell);
+    }
+    seqEl.appendChild(row);
+  }
+  seqEl.addEventListener('pointerdown',onSeqDown);
+  paintRows(); paintSeq();
+}
+function onSeqDown(e){
+  var m=e.target.closest('.m');
+  if(m){ var im=+m.parentNode.dataset.i; pads[im].mute=!pads[im].mute; paintPads(); paintRows(); paintKnobs(); save(); return; }
+  var t=e.target.closest('.t');
+  if(t){ select(+t.parentNode.dataset.i); return; }
+  var c=e.target.closest('.cell');
+  if(!c) return;
+  var i=+c.dataset.i, s=+c.dataset.s;
+  seq[i][s]=(seq[i][s]+1)%3;
+  if(seq[i][s]) { select(i); hit(i,seq[i][s]===2?1:0.7); }
+  else select(i);
+  paintCell(i,s); save();
+}
+function paintCell(i,s){
+  var c=seqEl.querySelector('.cell[data-i="'+i+'"][data-s="'+s+'"]');
+  if(!c)return;
+  c.classList.toggle('on',seq[i][s]===1);
+  c.classList.toggle('acc',seq[i][s]===2);
+}
+function paintSeq(){
+  for(var i=0;i<16;i++) for(var s=0;s<steps;s++) paintCell(i,s);
+}
+function paintRows(){
+  var labs=seqEl.querySelectorAll('.rlab');
+  for(var i=0;i<labs.length;i++){
+    var p=pads[i];
+    labs[i].querySelector('.t').textContent=p.name;
+    labs[i].classList.toggle('sel',i===sel);
+    labs[i].querySelector('.m').classList.toggle('on',p.mute);
+  }
+}
+
+/* ================= files ================= */
+function loadFiles(list,mode){
+  var c=audio(), files=Array.prototype.slice.call(list).filter(function(f){return /audio|ogg|wav|mp3|m4a|aac|flac|webm/i.test(f.type+f.name)});
+  if(!files.length){ msg('音声ファイルが見つからない'); return; }
+  files=files.slice(0,16);
+  var done=0;
+  files.forEach(function(f,k){
+    var fr=new FileReader();
+    fr.onload=function(){
+      var raw=null; try{ raw=fr.result.slice(0) }catch(e){}
+      c.decodeAudioData(fr.result,function(buf){
+        if(mode==='slice'&&k===0){
+          var name=f.name.replace(/\.[^.]+$/,'');
+          var oc=ctx;
+          var rv=reverseBuf(oc,buf), pk=peaksOf(buf,600);
+          for(var i=0;i<16;i++){
+            var p=pads[i];
+            p.buf=buf; p.rev=rv; p.peaks=pk;
+            p.start=i/16; p.end=(i+1)/16;
+            p.name='SL'+(i<9?'0':'')+(i+1);
+            p.src=name+' (slice '+(i+1)+'/16)';
+            p.kind='slice'; p.reverse=false; p.loop=false;
+          }
+          keepBytes('slice',raw,name);
+          for(var d=0;d<16;d++) idbDel(d);
+          msg('16スライスに切った: '+name);
+        }else{
+          var idx=(mode==='slice')?k:(sel+k)%16;
+          setBuf(idx,buf,f.name);
+          pads[idx].name=f.name.replace(/\.[^.]+$/,'').slice(0,9).toUpperCase();
+          pads[idx].kind='smp';
+          keepBytes(idx,raw,f.name);
+          if(files.length===1) msg('読み込んだ: '+f.name);
+        }
+        done++;
+        if(done===files.length){ if(files.length>1) msg(files.length+'ファイル読み込んだ'); paintPads(); paintRows(); paintKnobs(); drawWave(); save(); }
+      },function(){ msg('デコードできない形式: '+f.name); done++; });
+    };
+    fr.readAsArrayBuffer(f);
+  });
+}
+var pendingMode='pad';
+$('bLoad').addEventListener('click',function(){ pendingMode='pad'; audio(); $('file').click(); });
+$('bSlice').addEventListener('click',function(){ pendingMode='slice'; audio(); $('file').click(); });
+$('file').addEventListener('change',function(e){ if(e.target.files.length) loadFiles(e.target.files,pendingMode); e.target.value=''; });
+['dragover','drop'].forEach(function(ev){
+  document.addEventListener(ev,function(e){ e.preventDefault(); });
+});
+document.addEventListener('drop',function(e){
+  if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length){ audio(); loadFiles(e.dataTransfer.files,'pad'); }
+});
+
+/* ================= mic sampling (local / permitted contexts) ================= */
+var micRec=null, micStream=null, micTimer=null;
+function micMime(){
+  if(!window.MediaRecorder) return null;
+  var c=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+  for(var i=0;i<c.length;i++) if(MediaRecorder.isTypeSupported(c[i])) return c[i];
+  return '';
+}
+$('bMic').addEventListener('click',function(){
+  var b=$('bMic');
+  if(micRec){ stopMic(); return; }
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
+    b.disabled=true; msg('この環境ではマイク録音は使えない'); return;
+  }
+  var c=audio();
+  navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})
+  .then(function(st){
+    micStream=st;
+    var mm=micMime();
+    micRec=mm?new MediaRecorder(st,{mimeType:mm}):new MediaRecorder(st);
+    var chunks=[];
+    micRec.ondataavailable=function(e){ if(e.data.size) chunks.push(e.data) };
+    micRec.onstop=function(){
+      var blob=new Blob(chunks);
+      blob.arrayBuffer().then(function(ab){
+        var raw=null, tgt=sel; try{ raw=ab.slice(0) }catch(e){}
+        c.decodeAudioData(ab,function(buf){
+          var lab='マイク録音 '+new Date().toLocaleTimeString('ja-JP');
+          setBuf(tgt,buf,lab);
+          pads[tgt].name='SMP '+(tgt+1);
+          pads[tgt].kind='smp';
+          keepBytes(tgt,raw,lab);
+          paintPads(); paintRows(); paintKnobs(); drawWave(); save();
+          msg('サンプリングした ('+buf.duration.toFixed(2)+'s)');
+        },function(){ msg('録音をデコードできなかった') });
+      });
+      if(micStream) micStream.getTracks().forEach(function(t){t.stop()});
+      micStream=null; micRec=null;
+      b.classList.remove('on'); $('lampRec').classList.remove('on');
+      if(micTimer){clearTimeout(micTimer);micTimer=null}
+    };
+    micRec.start();
+    b.classList.add('on'); $('lampRec').classList.add('on');
+    msg('録音中… もう一度押して停止（最大12秒）');
+    micTimer=setTimeout(stopMic,12000);
+  })
+  .catch(function(err){
+    b.disabled=true;
+    msg('マイクが使えない環境（'+(err&&err.name?err.name:'blocked')+'）。ローカルで開けば録音できる');
+  });
+});
+function stopMic(){ if(micRec&&micRec.state!=='inactive'){ try{micRec.stop()}catch(e){} } }
+
+/* ================= export ================= */
+function bounce(){
+  var c=audio();
+  var mm=micMime();
+  if(!window.MediaRecorder||mm===null||mm===''){ msg('この環境では書き出せない'); return; }
+  var ext=mm.indexOf('mp4')>=0?'mp4':'webm';
+  if(mm.indexOf('ogg')>=0){ msg('この環境では書き出せない'); return; }
+  stop();
+  if(!recDest){ recDest=c.createMediaStreamDestination(); comp.connect(recDest); }
+  var chunks=[], rec=new MediaRecorder(recDest.stream,{mimeType:mm});
+  rec.ondataavailable=function(e){ if(e.data.size) chunks.push(e.data) };
+  rec.onstop=function(){
+    var blob=new Blob(chunks,{type:mm});
+    var fn='beat-'+bpm+'bpm.'+ext;
+    $('bBounce').classList.remove('on'); $('lampRec').classList.remove('on');
+    if(downloads){
+      downloads.save({filename:fn,data:blob}).then(function(){ msg('書き出した: '+fn) })
+      .catch(function(e){ msg(e&&e.code==='declined'?'書き出しをキャンセルした':'書き出せなかった') });
+    }else{
+      var u=URL.createObjectURL(blob), a=document.createElement('a');
+      a.href=u; a.download=fn; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){URL.revokeObjectURL(u)},4000);
+      msg('書き出した: '+fn);
+    }
+  };
+  bounceRec=rec;
+  rec.start();
+  bounceLeft=parseInt($('loops').value,10)*steps;
+  $('bBounce').classList.add('on'); $('lampRec').classList.add('on');
+  msg('ループを録音中…');
+  start();
+}
+$('bBounce').addEventListener('click',bounce);
+
+/* ================= controls ================= */
+$('bPlay').addEventListener('click',function(){ playing?stop():start() });
+$('bStop').addEventListener('click',function(){ stop() });
+$('bArm').addEventListener('click',function(){ armed=!armed; this.classList.toggle('on',armed); $('lampRec').classList.toggle('on',armed); msg(armed?'ライブ録音ON：再生中にパッドを叩くとステップに入る':'') });
+function setBpm(v){ bpm=Math.max(40,Math.min(220,v)); $('bpmVal').textContent=bpm; save(); }
+$('bpmUp').addEventListener('click',function(){setBpm(bpm+1)});
+$('bpmDn').addEventListener('click',function(){setBpm(bpm-1)});
+var taps=[];
+$('bTap').addEventListener('click',function(){
+  var t=performance.now();
+  taps=taps.filter(function(x){return t-x<2200}); taps.push(t);
+  if(taps.length>=2){
+    var sum=0; for(var i=1;i<taps.length;i++) sum+=taps[i]-taps[i-1];
+    setBpm(Math.round(60000/(sum/(taps.length-1))));
+  }
+});
+$('swing').addEventListener('input',function(e){ swing=+e.target.value; $('swingVal').textContent=swing+'%'; e.target.style.setProperty('--p',(swing/60*100)+'%'); save(); });
+$('vol').addEventListener('input',function(e){ master=e.target.value/100; if(out)out.gain.value=master; $('volVal').textContent=e.target.value; e.target.style.setProperty('--p',e.target.value+'%'); save(); });
+$('bSteps').addEventListener('click',function(){
+  steps=steps===16?32:16;
+  this.textContent=steps+' steps';
+  buildSeq();
+  save();
+});
+$('bClearTrk').addEventListener('click',function(){ seq[sel].fill(0); paintSeq(); save(); msg(pads[sel].name+' のステップを消した'); });
+$('bClearAll').addEventListener('click',function(){ for(var i=0;i<16;i++)seq[i].fill(0); paintSeq(); save(); msg('全ステップを消した'); });
+$('tRev').addEventListener('click',function(){ pads[sel].reverse=!pads[sel].reverse; paintKnobs(); hit(sel,1); save(); });
+$('tLoop').addEventListener('click',function(){ pads[sel].loop=!pads[sel].loop; paintKnobs(); hit(sel,1); save(); });
+$('tMute').addEventListener('click',function(){ pads[sel].mute=!pads[sel].mute; paintPads(); paintRows(); paintKnobs(); save(); });
+$('tTrim').addEventListener('click',function(){ pads[sel].start=0; pads[sel].end=1; drawWave(); paintKnobs(); hit(sel,1); save(); });
+$('bReset').addEventListener('click',function(){
+  var p=pads[sel];
+  p.vol=0.9;p.pitch=0;p.pan=0;p.filt=18000;p.atk=0;p.rel=40;p.start=0;p.end=1;p.reverse=false;p.loop=false;p.mute=false;
+  if(kitBufs[sel]){ setBuf(sel,kitBufs[sel],'内蔵キット'); p.name=NAMES[sel]; p.kind='kit'; idbDel(sel); }
+  paintPads(); paintRows(); paintKnobs(); drawWave(); save(); msg(p.name+' を初期化した');
+});
+
+document.addEventListener('keydown',function(e){
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey||e.altKey) return;
+  if(e.code==='Space'){ e.preventDefault(); playing?stop():start(); return; }
+  var k=e.key.toLowerCase(), i=KEYS.indexOf(k);
+  if(i>=0&&!e.repeat){ e.preventDefault(); select(i); hit(i,e.shiftKey?1:0.88); }
+});
+window.addEventListener('resize',function(){ drawWave() });
+
+/* ================= sample store (IndexedDB) =================
+   サンプルの「元バイト列」をそのまま保存する。デコード済みPCMより
+   桁違いに小さく、次回起動時に decodeAudioData し直せば完全に戻る。
+   キー: 0..15 = 各パッドの個別サンプル / 'slice' = 16分割の元ファイル */
+var DBN='pocket-sampler', DBS='samples', MAXREC=25*1024*1024;
+var _db=null, _dbDead=false;
+function idb(){
+  return new Promise(function(res,rej){
+    if(_db) return res(_db);
+    if(_dbDead||!window.indexedDB) return rej(new Error('no-idb'));
+    var rq;
+    try{ rq=indexedDB.open(DBN,1) }catch(e){ _dbDead=true; return rej(e) }
+    rq.onupgradeneeded=function(){
+      var d=rq.result;
+      if(!d.objectStoreNames.contains(DBS)) d.createObjectStore(DBS);
+    };
+    rq.onsuccess=function(){ _db=rq.result; res(_db) };
+    rq.onerror=function(){ _dbDead=true; rej(rq.error||new Error('open')) };
+    rq.onblocked=function(){ _dbDead=true; rej(new Error('blocked')) };
+  });
+}
+function idbTx(mode,fn){
+  return idb().then(function(d){ return new Promise(function(res,rej){
+    var tx, st;
+    try{ tx=d.transaction(DBS,mode); st=tx.objectStore(DBS); }catch(e){ return rej(e) }
+    var val;
+    try{ val=fn(st) }catch(e){ return rej(e) }
+    tx.oncomplete=function(){ res(val&&val.__out!==undefined?val.__out:val) };
+    tx.onerror=function(){ rej(tx.error) };
+    tx.onabort=function(){ rej(tx.error) };
+  })});
+}
+function idbDel(key){ return idbTx('readwrite',function(st){ st.delete(key) }).catch(function(){}) }
+function idbAll(){
+  var out={};
+  return idbTx('readonly',function(st){
+    var box={__out:out};
+    st.openCursor().onsuccess=function(e){
+      var cur=e.target.result;
+      if(!cur) return;
+      out[String(cur.key)]=cur.value;
+      cur.continue();
+    };
+    return box;
+  });
+}
+/* 保存は投げっぱなし。失敗（容量超過・プライベートウィンドウ等）は黙って諦める */
+function keepBytes(key,ab,label){
+  if(!ab||!ab.byteLength) return;
+  if(ab.byteLength>MAXREC){ msg('大きすぎて保存はしない（'+(ab.byteLength/1048576|0)+'MB）。この回だけ使える'); return; }
+  idbTx('readwrite',function(st){ st.put({bytes:ab,label:label||'',ts:Date.now()},key) })
+    .catch(function(){ msg('サンプルの保存に失敗（この回だけ使える）') });
+}
+/* 起動時：保存済みバイト列を decode してパッドに戻す。
+   パラメータは load() が先に復元しているので trim は保持する */
+function restoreSamples(){
+  var want=false;
+  for(var i=0;i<16;i++) if(pads[i].kind==='smp'||pads[i].kind==='slice') want=true;
+  if(!want) return;
+  idbAll().then(function(recs){
+    var oc=ctx||offlineStub(), jobs=[], sliceDone=null;
+    function decode(bytes){
+      return new Promise(function(res,rej){
+        var copy; try{ copy=bytes.slice(0) }catch(e){ return rej(e) }
+        try{ oc.decodeAudioData(copy,res,function(){ rej(new Error('decode')) }) }catch(e){ rej(e) }
+      });
+    }
+    for(var i=0;i<16;i++)(function(i){
+      var p=pads[i];
+      if(p.kind==='smp'){
+        var r=recs[String(i)];
+        if(!r||!r.bytes) return void fallback(i);
+        jobs.push(decode(r.bytes).then(function(buf){
+          setBuf(i,buf,r.label||p.src,0,1,true);
+        },function(){ fallback(i) }));
+      }else if(p.kind==='slice'){
+        var sr=recs['slice'];
+        if(!sr||!sr.bytes) return void fallback(i);
+        if(!sliceDone) sliceDone=decode(sr.bytes);
+        jobs.push(sliceDone.then(function(buf){
+          setBuf(i,buf,pads[i].src,0,1,true);
+        },function(){ fallback(i) }));
+      }
+    })(i);
+    function fallback(i){
+      var p=pads[i];
+      if(kitBufs[i]){ setBuf(i,kitBufs[i],'内蔵キット'); p.name=NAMES[i]; }
+      p.kind='kit';
+    }
+    Promise.all(jobs).then(function(){
+      paintPads(); paintRows(); paintKnobs(); drawWave();
+      var n=0; for(var i=0;i<16;i++) if(pads[i].kind!=='kit') n++;
+      if(n) msg('前回のサンプル '+n+' 個を復元した');
+      save();
+    });
+  }).catch(function(){
+    for(var i=0;i<16;i++) if(pads[i].kind!=='kit'){
+      if(kitBufs[i]){ setBuf(i,kitBufs[i],'内蔵キット'); pads[i].name=NAMES[i]; }
+      pads[i].kind='kit';
+    }
+    paintPads(); paintRows(); paintKnobs(); drawWave();
+  });
+}
+
+/* ================= persistence (per-viewer convenience) ================= */
+var SK='pocket-sampler-v1';
+var saveT=null;
+function save(){
+  if(saveT)clearTimeout(saveT);
+  saveT=setTimeout(function(){
+    try{
+      var o={bpm:bpm,swing:swing,steps:steps,master:master,sel:sel,
+        seq:seq.map(function(a){return Array.prototype.slice.call(a)}),
+        pads:pads.map(function(p){return {name:p.name,src:p.src,kind:p.kind||'kit',vol:p.vol,pitch:p.pitch,pan:p.pan,filt:p.filt,atk:p.atk,rel:p.rel,start:p.start,end:p.end,reverse:p.reverse,loop:p.loop,mute:p.mute,kit:p.src==='内蔵キット'}})};
+      localStorage.setItem(SK,JSON.stringify(o));
+    }catch(e){}
+  },400);
+}
+function load(){
+  var raw=null;
+  try{ raw=localStorage.getItem(SK) }catch(e){ return }
+  if(!raw) return;
+  try{
+    var o=JSON.parse(raw);
+    if(!o||!o.seq) return;
+    bpm=o.bpm||bpm; swing=o.swing==null?swing:o.swing; steps=o.steps===32?32:16;
+    master=o.master==null?master:o.master; sel=o.sel||0;
+    for(var i=0;i<16;i++){
+      if(o.seq[i]) for(var s=0;s<MAXSTEPS;s++) seq[i][s]=o.seq[i][s]||0;
+      var q=o.pads&&o.pads[i];
+      if(q){
+        var p=pads[i];
+        p.kind=q.kind||(q.kit===false?'smp':'kit');
+        p.name=q.name||p.name; p.vol=q.vol; p.pitch=q.pitch; p.pan=q.pan; p.filt=q.filt;
+        p.atk=q.atk; p.rel=q.rel; p.start=q.start; p.end=q.end;
+        p.reverse=!!q.reverse; p.loop=!!q.loop; p.mute=!!q.mute;
+        if(p.kind!=='kit'&&q.src) p.src=q.src;
+      }
+    }
+  }catch(e){}
+}
+
+/* ================= PWA (install / offline) =================
+   Service Worker は自前ホスティング(https) か localhost でのみ登録する。
+   Artifact は iframe 内なので登録せず、ただのページとして動く。 */
+(function(){
+  var secure = location.protocol==='https:' ||
+               location.hostname==='localhost' || location.hostname==='127.0.0.1' ||
+               location.hostname==='[::1]';
+  var standalone = window.top===window.self;
+  if(!('serviceWorker' in navigator) || !secure || !standalone) return;
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(function(reg){
+      reg.addEventListener('updatefound',function(){
+        var nw=reg.installing; if(!nw) return;
+        nw.addEventListener('statechange',function(){
+          if(nw.state==='installed'&&navigator.serviceWorker.controller)
+            msg('新しいバージョンがある。リロードで切り替わる');
+        });
+      });
+    }).catch(function(){ /* 登録できない環境では黙ってオンライン動作 */ });
+  });
+})();
+
+var installEvt=null;
+window.addEventListener('beforeinstallprompt',function(e){
+  e.preventDefault(); installEvt=e;
+  var b=$('bInstall'); if(b) b.hidden=false;
+});
+$('bInstall').addEventListener('click',function(){
+  if(!installEvt) return;
+  var b=this;
+  installEvt.prompt();
+  installEvt.userChoice.then(function(r){
+    installEvt=null; b.hidden=true;
+    if(r&&r.outcome==='accepted') msg('ホーム画面に追加した');
+  }).catch(function(){ installEvt=null; b.hidden=true; });
+});
+window.addEventListener('appinstalled',function(){
+  var b=$('bInstall'); if(b) b.hidden=true;
+  msg('インストール完了。次からホーム画面のアイコンで開ける');
+});
+
+/* ================= boot ================= */
+var kitBufs=[];
+function boot(){
+  var oc=offlineStub();
+  kitBufs=buildKit(oc);
+  for(var i=0;i<16;i++){
+    pads[i].buf=kitBufs[i];
+    pads[i].rev=reverseBuf(oc,kitBufs[i]);
+    pads[i].peaks=peaksOf(kitBufs[i],600);
+  }
+  load();
+  buildPads(); buildKnobs(); buildSeq();
+  $('bpmVal').textContent=bpm;
+  $('swing').value=swing; $('swingVal').textContent=swing+'%'; $('swing').style.setProperty('--p',(swing/60*100)+'%');
+  $('vol').value=Math.round(master*100); $('volVal').textContent=Math.round(master*100); $('vol').style.setProperty('--p',(master*100)+'%');
+  $('bSteps').textContent=steps+' steps';
+  select(sel);
+  if(window.claude&&claude.use){
+    claude.use('downloads').then(function(d){ downloads=d; }).catch(function(){});
+  }
+  restoreSamples();
+}
+boot();
+})();
+</script>
