@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PWA 診断 — Pocket Sampler</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#15181b">
 <style>
   :root{ --bg:#0b0d0f; --card:#15181b; --line:#2a2f34; --fg:#e8eaec; --dim:#8d969e;
          --ok:#3ddc84; --ng:#ff5f56; --warn:#ffb02e; }
@@ -114,6 +116,10 @@ function verdict(cls, text){
 
   /* マニフェスト */
   var mf = null, mfErr = '';
+  var mlink = document.querySelector('link[rel=manifest]');
+  row(s2, mlink ? 'ok' : 'ng', 'このページの manifest 紐付け',
+      mlink ? mlink.getAttribute('href') : 'なし（これが無いと判定不能）');
+  if (!mlink) fails.push('NO_MANIFEST_LINK');
   try {
     var mr = await fetch('./manifest.webmanifest', {cache:'no-store'});
     row(s2, mr.ok ? 'ok' : 'ng', 'manifest HTTP', mr.status + ' ' + (mr.headers.get('content-type')||''));
