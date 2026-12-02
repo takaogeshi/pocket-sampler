@@ -7,7 +7,7 @@ export const SPEC = {
   gDens:   { label:'DENSITY',    min:1,    max:800,  def:60,   fmt:v => Math.round(v)+'/s' },
   gPitch:  { label:'PITCH',      min:0.25, max:3.0,  def:1.0,  fmt:v => v.toFixed(2)+'x' },
   gSpread: { label:'SPREAD',     min:0,    max:0.5,  def:0.08, fmt:v => v.toFixed(2) },
-  gPos:    { label:'POSITION',   min:0,    max:1,    def:0.25,  fmt:v => Math.round(v*100)+'%' },
+  gPos:    { label:'POSITION',   min:0,    max:1,    def:0.25, fmt:v => Math.round(v*100)+'%' },
   gGain:   { label:'GRAIN LVL',  min:0,    max:2.0,  def:1.0,  fmt:v => v.toFixed(2) },
   gSend:   { label:'GRAIN→ECHO', min:0,    max:1,    def:0.45, fmt:v => v.toFixed(2) },
   ecTime:  { label:'ECHO TIME',  min:0.03, max:0.90, def:0.28, fmt:v => Math.round(v*1000)+'ms' },
@@ -18,14 +18,18 @@ export const SPEC = {
   master:  { label:'MASTER',     min:0,    max:1.2,  def:0.90, fmt:v => v.toFixed(2) }
 };
 
-/* 既定マッピング。nanoKONTROL2 のノブ(CC16-23)とスライダー(CC0-7)に
-   最初から当たっている。接続した瞬間に鳴るのが要件：
-   「まず画面のボタンを押す」を前提にすると、MIDI機器を顔にした意味が無い。 */
-export const DEFAULT_MAP = {
-  '1:16':'gSize',  '1:17':'gDens',  '1:18':'gPitch', '1:19':'gSpread',
-  '1:20':'gPos',   '1:21':'ecTime', '1:22':'ecFb',   '1:23':'ecMix',
-  '1:0':'gGain',   '1:1':'gSend',   '1:2':'ecTone',  '1:3':'ecWow',
-  '1:7':'master',
-  /* 他機種のよくある割り当ても拾っておく */
-  '1:74':'gSize',  '1:71':'ecFb'
+/* nanoKONTROL2 の工場出荷CC配列をそのまま卓として使う。
+   あの機械はフェーダーとミュートが並んだ「卓」なので、鍵盤のように
+   扱うのではなく、見た目のとおりに割り当てるのが正しい。
+   接続した瞬間から効くこと＝画面を触らずに演奏できることが要件。 */
+export const NK2 = {
+  gain: [0,1,2,3,4,5,6,7],         // スライダー → トラックのレベル
+  knob: [16,17,18,19,20,21,22,23], // ノブ → センド（FX層に切替可）
+  solo: [32,33,34,35,36,37,38,39], // SOLO → ノブの層を切り替える
+  mute: [48,49,50,51,52,53,54,55], // MUTE → ミュート
+  rec:  [64,65,66,67,68,69,70,71], // REC  → 録音
+  stop: 42, play: 41, recBtn: 45
 };
+
+/* FX層に切り替えたときのノブの行き先。ダブで手が伸びる順に並べる。 */
+export const FX_KNOBS = ['ecTime','ecFb','ecTone','ecMix','gPos','gSpread','gSize','master'];

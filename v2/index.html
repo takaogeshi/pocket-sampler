@@ -1,356 +1,394 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>sampler v2 — engine</title>
+<title>Pocket Desk</title>
 <link rel="icon" href="data:,">
 <style>
-:root{ --bg:#0d0f12; --fg:#e8eaed; --dim:#8b929c; --acc:#ffb347; --ok:#5fd68a; --ng:#ff6b6b; --ln:#242931 }
+:root{ --bg:#0d0f12; --fg:#e8eaed; --dim:#8b929c; --acc:#ffb347; --ok:#5fd68a; --ng:#ff6b6b;
+       --rec:#ff4d4d; --ln:#242931; --pan:#141922 }
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent }
-body{ margin:0; padding:12px 12px 64px; background:var(--bg); color:var(--fg);
-      font:14px/1.5 ui-sans-serif,system-ui,sans-serif }
-h1{ font-size:15px; margin:0 0 2px; letter-spacing:.06em }
-.sub{ color:var(--dim); font-size:12px; margin:0 0 14px }
-section{ border:1px solid var(--ln); border-radius:10px; padding:12px; margin:0 0 12px }
-h2{ font-size:12px; margin:0 0 10px; color:var(--dim); letter-spacing:.12em; text-transform:uppercase }
+body{ margin:0; padding:10px 10px 70px; background:var(--bg); color:var(--fg);
+      font:14px/1.45 ui-sans-serif,system-ui,sans-serif }
+h1{ font-size:14px; margin:0; letter-spacing:.1em }
+.sub{ color:var(--dim); font-size:11px; margin:1px 0 10px }
+section{ border:1px solid var(--ln); border-radius:10px; padding:10px; margin:0 0 10px; background:var(--pan) }
+h2{ font-size:11px; margin:0 0 8px; color:var(--dim); letter-spacing:.14em; text-transform:uppercase }
 button{ font:inherit; background:#1b2027; color:var(--fg); border:1px solid var(--ln);
-        border-radius:8px; padding:11px 14px; min-height:44px }
+        border-radius:7px; padding:9px 11px; min-height:42px }
 button:active{ background:#2a313a }
 button.on{ border-color:var(--acc); color:var(--acc) }
-button[disabled]{ opacity:.4 }
-.row{ display:flex; gap:8px; flex-wrap:wrap }
+button.rec{ border-color:var(--rec); color:var(--rec) }
+button.recing{ background:var(--rec); color:#fff; border-color:var(--rec) }
+button[disabled]{ opacity:.35 }
+.row{ display:flex; gap:7px; flex-wrap:wrap }
 .row>button{ flex:1 1 auto }
+input[type=range]{ width:100%; height:28px; margin:0 }
+pre{ background:#0a0c0f; border:1px solid var(--ln); border-radius:7px; padding:8px;
+     font-size:11px; white-space:pre-wrap; max-height:130px; overflow:auto; margin:7px 0 0 }
+.note{ color:var(--dim); font-size:11px; margin:7px 0 0 }
+.lg{ display:flex; justify-content:space-between; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums }
+.lg b{ color:var(--fg) }
 
-/* 負荷メーター：このアプリの計器盤。常設。 */
-#load{ font-variant-numeric:tabular-nums }
-.big{ font-size:44px; font-weight:600; line-height:1 }
-.big small{ font-size:16px; color:var(--dim); font-weight:400 }
-.bar{ height:9px; background:#171c22; border-radius:5px; overflow:hidden; margin:3px 0 9px }
-.bar i{ display:block; height:100%; background:var(--acc); width:0; transition:width .2s }
-.lg{ display:flex; justify-content:space-between; font-size:12px; color:var(--dim) }
-.warn{ color:var(--ng) }
-.good{ color:var(--ok) }
+/* ---- 走行表示。いま何拍目かが見えないとループは演奏できない ---- */
+#run{ height:5px; background:#0a0c0f; border-radius:3px; overflow:hidden; margin:7px 0 0 }
+#run i{ display:block; height:100%; background:var(--acc); width:0 }
+.big{ font-size:30px; font-weight:600; line-height:1; font-variant-numeric:tabular-nums }
+.big small{ font-size:12px; color:var(--dim); font-weight:400 }
+.bar{ height:7px; background:#0a0c0f; border-radius:4px; overflow:hidden; margin:3px 0 7px }
+.bar i{ display:block; height:100%; background:var(--ok); width:0 }
 
-/* ツマミ：小さく並べない。読める大きさで縦に積む。 */
-.k{ display:grid; grid-template-columns:1fr auto; align-items:baseline; margin:0 0 2px }
-.k label{ font-size:12px; color:var(--dim); letter-spacing:.06em }
-.k .v{ font-size:15px; font-variant-numeric:tabular-nums }
-.k .cc{ color:var(--acc); font-size:11px; margin-left:6px }
-input[type=range]{ width:100%; margin:0 0 12px; height:30px }
-.pads{ display:grid; grid-template-columns:repeat(4,1fr); gap:7px }
-.pads button{ aspect-ratio:1; min-height:0; font-size:16px }
-pre{ background:#0a0c0f; border:1px solid var(--ln); border-radius:8px; padding:9px;
-     font-size:11px; white-space:pre-wrap; max-height:150px; overflow:auto; margin:8px 0 0 }
-.note{ color:var(--dim); font-size:12px; margin:8px 0 0 }
+/* ---- チャンネルストリップ。小さく詰めない。読める大きさで縦に積む ---- */
+.ch{ border-top:1px solid var(--ln); padding:8px 0 6px }
+.ch:first-child{ border-top:0 }
+.chh{ display:flex; align-items:center; gap:6px; margin:0 0 5px }
+.chh .no{ width:22px; font-weight:600; color:var(--acc); font-size:15px }
+.chh button{ min-height:36px; padding:6px 9px; font-size:12px }
+.chh .st{ margin-left:auto; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums }
+.ch.has .no{ color:var(--ok) }
+.ch.mut{ opacity:.5 }
+.sl{ display:grid; grid-template-columns:34px 1fr; align-items:center; gap:6px }
+.sl span{ font-size:10px; color:var(--dim); letter-spacing:.06em }
+.k{ display:flex; justify-content:space-between; align-items:baseline; margin:0 0 1px }
+.k label{ font-size:11px; color:var(--dim); letter-spacing:.06em }
+.k .v{ font-size:14px; font-variant-numeric:tabular-nums }
+details summary{ font-size:11px; color:var(--dim); letter-spacing:.14em; text-transform:uppercase; cursor:pointer }
 </style>
 
-<h1>SAMPLER v2 — ENGINE</h1>
-<p class="sub">Phase 1：予算アロケータと常設負荷メーター。<b>グラニュラーとFXを同時に回した実負荷</b>を確定させる。</p>
+<h1>POCKET DESK</h1>
+<p class="sub">世界を録って、卓で演奏する。</p>
 
 <section>
-  <h2>負荷</h2>
-  <div id="load">
-    <div class="big"><span id="pct">—</span><small> %</small> <span id="thr"></span></div>
-    <div class="bar"><i id="barAll"></i></div>
-    <div class="lg"><span>グラニュラー <b id="pGran">—</b>%</span><span>エコー <b id="pEcho">—</b>%</span><span>再生 <b id="pTrk">—</b>%</span></div>
-    <div class="lg" style="margin-top:6px"><span>グレイン <b id="gl">—</b></span><span>上限 <b id="gc">—</b></span><span>最悪ブロック <b id="mb">—</b>ms</span></div>
-    <div class="lg" style="margin-top:6px"><span>ピーク <b id="pk">—</b></span><span>潰れ <b id="cl">—</b>%</span></div>
-    <div class="lg" style="margin-top:6px"><span>素材 <b id="src">内蔵音</b></span><span>粒長 <b id="bs">—</b></span></div>
+  <h2>卓</h2>
+  <div class="lg"><span>ループ <b id="loop">—</b></span><span>録音 <b id="rst">—</b></span><span>入力 <b id="inp">—</b></span></div>
+  <div id="run"><i></i></div>
+  <div class="row" style="margin-top:9px">
+    <button id="bMic">マイク許可</button>
+    <button id="bStop" disabled>録音やめる</button>
+    <button id="bClr" disabled>全消し</button>
   </div>
-  <div class="k"><label>CPU予算（超えるとグレインを削る）</label><span class="v" id="vBudget">65</span></div>
-  <input type="range" id="budget" min="30" max="95" step="1" value="65">
-  <p class="note">削るのは常にグレイン。サンプル再生とFXを削ると曲が壊れるが、グレインは減っても音楽は続く。<b>グレインが緩衝材。</b></p>
+  <p class="note" id="hint">「エンジン起動」→「マイク許可」→ どれかの REC で1本目を録る。止めた長さがループ長になり、2本目以降はループ頭に吸着して重ねられる。</p>
 </section>
 
 <section>
-  <h2>開始</h2>
+  <h2>チャンネル</h2>
+  <div id="chs"></div>
+</section>
+
+<section>
+  <h2>起動</h2>
   <div class="row">
     <button id="bStart">エンジン起動</button>
     <button id="bMidi" disabled>MIDI接続</button>
   </div>
-  <div class="row" style="margin-top:8px">
-    <button id="bFile" disabled>音を読み込む</button>
-    <button id="bGran" disabled>グラニュラー ON</button>
+  <div class="row" style="margin-top:7px">
+    <button id="bFile" disabled>ファイルを読む</button>
+    <button id="bExp" disabled>書き出し開始</button>
   </div>
   <input type="file" id="file" accept="audio/*" hidden>
-  <div class="row" style="margin-top:8px">
-    <button class="preset" data-i="0">予算テスト：64粒＋エコー×2</button>
-    <button class="preset" data-i="1">限界：128粒＋エコー×8</button>
-  </div>
+  <div id="dl"></div>
   <pre id="info">未起動</pre>
 </section>
 
 <section>
-  <h2>パッド（上段4つにサンプルを割当）</h2>
-  <div class="pads" id="pads"></div>
-</section>
-
-<section>
-  <h2>グラニュラー</h2>
-  <div id="kGran"></div>
-</section>
-
-<section>
-  <h2>テープエコー（RE-201）</h2>
-  <div class="row" id="ecRow" style="margin-bottom:12px">
+  <h2>テープエコー RE-201</h2>
+  <div class="row" id="ecRow" style="margin-bottom:10px">
     <button class="ecl on" data-n="2">×2</button>
     <button class="ecl" data-n="4">×4</button>
     <button class="ecl" data-n="8">×8</button>
-    <button class="ecl" data-n="16">×16</button>
   </div>
   <div id="kEcho"></div>
 </section>
 
 <section>
-  <h2>MIDI</h2>
-  <pre id="midiInfo">未接続</pre>
-  <p class="note">接続した瞬間から既定マッピングで効く。nanoKONTROL2 はノブ CC16-23 とスライダー CC0-7 に割当済み。ツマミ名の横に CC番号が出る。</p>
-  <pre id="midiLog"></pre>
+  <details>
+    <summary>グラニュラー（キャラの1つ）</summary>
+    <div class="row" style="margin:9px 0">
+      <button id="bGran" disabled>グラニュラー ON</button>
+      <button id="bGsrc">素材: TRK1</button>
+    </div>
+    <div id="kGran"></div>
+  </details>
 </section>
 
 <section>
-  <h2>結果</h2>
-  <div class="row"><button id="bCopy">結果をコピー</button></div>
-  <pre id="out"></pre>
+  <h2>負荷</h2>
+  <div class="big"><span id="pct">—</span><small> %</small> <span id="thr"></span></div>
+  <div class="bar"><i id="barAll"></i></div>
+  <div class="lg"><span>再生 <b id="pTrk">—</b>%</span><span>粒 <b id="pGran">—</b>%</span><span>エコー <b id="pEcho">—</b>%</span></div>
+  <div class="lg" style="margin-top:5px"><span>ピーク <b id="pk">—</b></span><span>潰れ <b id="cl">—</b>%</span><span>粒数 <b id="gl">—</b></span></div>
+  <div class="k" style="margin-top:9px"><label>CPU予算（超えると粒を削る）</label><span class="v" id="vBudget">65</span></div>
+  <input type="range" id="budget" min="30" max="95" step="1" value="65">
 </section>
 
+<section>
+  <h2>MIDI</h2>
+  <pre id="midiInfo">未接続</pre>
+  <p class="note">nanoKONTROL2 は挿した瞬間から卓になる。<b>スライダー=レベル / ノブ=センド / MUTE=ミュート / REC=録音 / STOP=録音やめる</b>。SOLOボタンを押すとノブがFX層に切り替わる。</p>
+  <pre id="midiLog"></pre>
+</section>
+
+<div class="row"><button id="bCopy">結果をコピー</button></div>
+<pre id="out"></pre>
+
 <script type="module">
-import { SPEC } from './host/params.js?v2.0.5';
-import { createMidi } from './host/midi.js?v2.0.5';
+import { SPEC, FX_KNOBS } from './host/params.js?v2.1.1';
+import { createMidi } from './host/midi.js?v2.1.1';
 
-const VER = 'v2.0.5';
+const VER='v2.1.1', NTRK=8;
 const $ = id => document.getElementById(id);
-const GRAN = ['gSize','gDens','gPitch','gSpread','gPos','gGain','gSend'];
-const ECHO = ['ecTime','ecFb','ecWow','ecTone','ecMix','master'];
-const val = {};
-const REPORT = { ver: VER };
-window.__report = REPORT;   // 検証用に外から見えるようにする
+const GRAN=['gSize','gDens','gPitch','gSpread','gPos','gGain','gSend'];
+const ECHO=['ecTime','ecFb','ecWow','ecTone','ecMix','master'];
+const val={}, REPORT={ver:VER};
+window.__report = REPORT;                 // 検証用に外から見えるようにする
 
-/* ---------- ツマミを組む ---------- */
+let ctx=null, node=null, mic=null, micNode=null, msd=null, mrec=null, granOn=false, gSrc=0;
+const T = [];                             // 画面側のトラック状態
+for (let i=0;i<NTRK;i++) T.push({ gain:0.8, send:0.25, mute:false, has:false });
+
+/* ---------- チャンネルストリップ ---------- */
+const chs=$('chs');
+for (let i=0;i<NTRK;i++){
+  const d=document.createElement('div');
+  d.className='ch'; d.id='ch'+i;
+  d.innerHTML =
+   '<div class="chh"><span class="no">'+(i+1)+'</span>'+
+   '<button class="rec" id="r'+i+'">REC</button>'+
+   '<button id="m'+i+'">MUTE</button>'+
+   '<button id="x'+i+'">×</button>'+
+   '<span class="st" id="s'+i+'">空</span></div>'+
+   '<div class="sl"><span>LVL</span><input type="range" id="g'+i+'" min="0" max="1.2" step="0.005" value="0.8"></div>'+
+   '<div class="sl"><span>SEND</span><input type="range" id="e'+i+'" min="0" max="1" step="0.005" value="0.25"></div>';
+  chs.appendChild(d);
+  $('g'+i).addEventListener('input', e => setTrack(i,{gain:+e.target.value}));
+  $('e'+i).addEventListener('input', e => setTrack(i,{send:+e.target.value}));
+  $('m'+i).addEventListener('click', () => setTrack(i,{toggleMute:true}));
+  $('x'+i).addEventListener('click', () => { if(node) node.port.postMessage({cmd:'clear',trk:i}) });
+  $('r'+i).addEventListener('click', () => { if(node) node.port.postMessage({cmd:'rec',trk:i}) });
+}
+function setTrack (i, o) {
+  const t=T[i];
+  if (o.gain!==undefined){ t.gain=o.gain; $('g'+i).value=o.gain }
+  if (o.send!==undefined){ t.send=o.send; $('e'+i).value=o.send }
+  if (o.toggleMute) t.mute=!t.mute;
+  if (o.mute!==undefined) t.mute=!!o.mute;
+  $('m'+i).classList.toggle('on', t.mute);
+  $('ch'+i).classList.toggle('mut', t.mute);
+  $('s'+i).textContent = (t.has?'録音済':'空') + ' ' + t.gain.toFixed(2);
+  if (node) node.port.postMessage({ trk:i, gain:t.gain, send:t.send, mute:t.mute });
+}
+for (let i=0;i<NTRK;i++) setTrack(i,{});
+
+/* ---------- FXツマミ ---------- */
 function build (host, names) {
   names.forEach(p => {
-    const s = SPEC[p];
-    val[p] = s.def;
-    const d = document.createElement('div');
-    d.innerHTML =
-      '<div class="k"><label>' + s.label + '<span class="cc" id="cc_' + p + '"></span></label>' +
-      '<span class="v" id="v_' + p + '"></span></div>' +
-      '<input type="range" id="r_' + p + '" min="' + s.min + '" max="' + s.max +
-      '" step="' + ((s.max - s.min) / 500) + '" value="' + s.def + '">';
+    const s=SPEC[p]; val[p]=s.def;
+    const d=document.createElement('div');
+    d.innerHTML='<div class="k"><label>'+s.label+'</label><span class="v" id="v_'+p+'"></span></div>'+
+      '<input type="range" id="r_'+p+'" min="'+s.min+'" max="'+s.max+'" step="'+((s.max-s.min)/500)+'" value="'+s.def+'">';
     host.appendChild(d);
-    $('r_' + p).addEventListener('input', e => setParam(p, parseFloat(e.target.value)));
-    show(p);
+    $('r_'+p).addEventListener('input', e => setParam(p, +e.target.value));
+    $('v_'+p).textContent = s.fmt(s.def);
   });
 }
-function show (p) { $('v_' + p).textContent = SPEC[p].fmt(val[p]) }
-function setParam (p, v, fromCC) {
-  val[p] = v; show(p);
-  const r = $('r_' + p); if (r && r.value != v) r.value = v;
-  if (fromCC) { const c = $('cc_' + p); if (c) c.textContent = ' CC' + fromCC.split(':')[1] }
-  if (node) node.port.postMessage({ p: p, v: v });
+function setParam (p,v){
+  val[p]=v; $('v_'+p).textContent=SPEC[p].fmt(v);
+  const r=$('r_'+p); if (r && +r.value!==v) r.value=v;
+  if (node) node.port.postMessage({p,v});
 }
-build($('kGran'), GRAN);
-build($('kEcho'), ECHO);
-
-/* ---------- パッド ---------- */
-const pads = $('pads');
-for (let i = 0; i < 8; i++) {
-  const b = document.createElement('button');
-  b.textContent = i + 1;
-  const hit = e => { e.preventDefault(); trig(i, true) };
-  b.addEventListener('pointerdown', hit);
-  pads.appendChild(b);
-}
-function trig (i, on) {
-  if (!node) return;
-  node.port.postMessage({ note: i, on: on, rate: 1 });
-  const b = pads.children[i];
-  if (b) { b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 90) }
-}
-
-/* ---------- エンジン ---------- */
-let ctx = null, node = null, granOn = false;
+build($('kEcho'), ECHO); build($('kGran'), GRAN);
 
 $('budget').addEventListener('input', e => {
-  $('vBudget').textContent = e.target.value;
-  if (node) node.port.postMessage({ p: 'budget', v: parseFloat(e.target.value) });
+  $('vBudget').textContent=e.target.value;
+  if (node) node.port.postMessage({p:'budget',v:+e.target.value});
+});
+document.querySelectorAll('.ecl').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.ecl').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  if (node) node.port.postMessage({p:'ecLines',v:+b.dataset.n});
+}));
+$('bGsrc').addEventListener('click', function(){
+  gSrc=(gSrc+1)%NTRK; this.textContent='素材: TRK'+(gSrc+1);
+  if (node) node.port.postMessage({p:'gSrc',v:gSrc});
+});
+$('bGran').addEventListener('click', function(){
+  granOn=!granOn; this.classList.toggle('on',granOn);
+  this.textContent='グラニュラー '+(granOn?'OFF':'ON');
+  node.port.postMessage({p:'gOn',v:granOn});
 });
 
-/* 素材を一定レベルに揃える。RMS 0.12 を狙い、ただしピークが 0.7 を超えない方を採る。
-   減衰音（RMSが低くピークが高い）と連続音（RMSが高い）の両方を同じ土俵に乗せるため。
-   これが無いと、読み込んだファイル次第でツマミの位置の意味が変わる。 */
-const TARGET_RMS = 0.12, MAX_PEAK = 0.7;
+/* ---------- 素材の正規化 ----------
+   RMS 0.12 を狙い、ピークが 0.7 を超えない方を採る。減衰音（RMS低・ピーク高）と
+   連続音（RMS高）を同じ土俵に乗せる。これが無いと素材次第でツマミの意味が変わる。 */
+const TARGET_RMS=0.12, MAX_PEAK=0.7;
 function normalize (b) {
-  let sum = 0, peak = 0;
-  for (let i = 0; i < b.length; i++) { const v = b[i]; sum += v * v; const a = v < 0 ? -v : v; if (a > peak) peak = a }
-  const rms = Math.sqrt(sum / Math.max(1, b.length));
-  if (rms < 1e-7 || peak < 1e-7) return { rms: 0, gain: 1, peak: 0 };
-  const gain = Math.min(TARGET_RMS / rms, MAX_PEAK / peak);
-  for (let i = 0; i < b.length; i++) b[i] *= gain;
-  return { rms: +rms.toFixed(4), gain: +gain.toFixed(3), peak: +peak.toFixed(3) };
+  let sum=0, peak=0;
+  for (let i=0;i<b.length;i++){ const v=b[i]; sum+=v*v; const a=v<0?-v:v; if(a>peak)peak=a }
+  const rms=Math.sqrt(sum/Math.max(1,b.length));
+  if (rms<1e-7||peak<1e-7) return {rms:0,gain:1,peak:0};
+  const gain=Math.min(TARGET_RMS/rms, MAX_PEAK/peak);
+  for (let i=0;i<b.length;i++) b[i]*=gain;
+  return {rms:+rms.toFixed(4),gain:+gain.toFixed(3),peak:+peak.toFixed(3)};
 }
-
-/* 内蔵素材。最初の版は白色ノイズ入りで、しかも t%0.5 の不連続で0.5秒ごとに
-   クリックが入っていた。負荷発生器としては機能したが音楽素材ではなく、
-   「ノイズにまみれる」の一因だった。撥弦系の減衰音を4音並べる。
-   粒にして面白くなるよう音高を変えてある。ピークは約0.4でヘッドルームを残す。 */
+/* 内蔵素材。撥弦系の減衰音4音。粒にしても面白くなるよう音高を変えてある。 */
 function makeBuf (sr) {
-  const notes = [220, 261.63, 329.63, 440];      // Aマイナー
-  const seg = (sr / 2) | 0;                      // 1音0.5秒
-  const b = new Float32Array(seg * notes.length);
-  notes.forEach((f, k) => {
-    for (let i = 0; i < seg; i++) {
-      const t = i / sr;
-      const env = Math.exp(-t * 3.2) * (1 - Math.exp(-t * 700));   // 立ち上がりを滑らかに
-      const v = Math.sin(2 * Math.PI * f * t)
-              + 0.45 * Math.sin(2 * Math.PI * f * 2 * t)
-              + 0.22 * Math.sin(2 * Math.PI * f * 3 * t)
-              + 0.10 * Math.sin(2 * Math.PI * f * 4.02 * t);
-      b[k * seg + i] = env * v * 0.22;
-    }
-  });
+  const notes=[220,261.63,329.63,440], seg=(sr/2)|0;
+  const b=new Float32Array(seg*notes.length);
+  notes.forEach((f,k)=>{ for(let i=0;i<seg;i++){ const t=i/sr;
+    const env=Math.exp(-t*3.2)*(1-Math.exp(-t*700));
+    b[k*seg+i]=env*(Math.sin(2*Math.PI*f*t)+0.45*Math.sin(2*Math.PI*f*2*t)
+                   +0.22*Math.sin(2*Math.PI*f*3*t)+0.10*Math.sin(2*Math.PI*f*4.02*t))*0.22 } });
   return b;
 }
 
-$('bStart').addEventListener('click', async function () {
-  this.disabled = true;
+/* ---------- 起動 ---------- */
+$('bStart').addEventListener('click', async function(){
+  this.disabled=true;
   try {
-    /* 必須：既定の balanced は 76ms で、黙っていると自分から判定ラインを割る。
-       interactive を明示して 26.7ms（Pixel 6a 実測）を取る。 */
-    ctx = new AudioContext({ latencyHint: 'interactive' });
+    /* 必須：既定の balanced は実機で76ms。interactive を明示して26.7msを取る。 */
+    ctx=new AudioContext({latencyHint:'interactive'});
     await ctx.resume();
-    await ctx.audioWorklet.addModule('engine/worklet.js?' + VER);
-    node = new AudioWorkletNode(ctx, 'engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+    await ctx.audioWorklet.addModule('engine/worklet.js?'+VER);
+    node=new AudioWorkletNode(ctx,'desk',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
     node.connect(ctx.destination);
-    node.port.onmessage = e => meter(e.data);
-    Object.keys(val).forEach(p => node.port.postMessage({ p: p, v: val[p] }));
-    node.port.postMessage({ p: 'budget', v: parseFloat($('budget').value) });
-    const ib = makeBuf(ctx.sampleRate);
-    REPORT.srcNorm = normalize(ib);
-    node.port.postMessage({ buf: ib }, [ib.buffer]);
-    for (let i = 0; i < 8; i++) node.port.postMessage({ trk: i, gain: 0.8, send: 0.3, loop: false });
+    msd=ctx.createMediaStreamDestination(); node.connect(msd);     // 書き出し用
+    node.port.onmessage=e=>{ if(e.data.state) deskState(e.data.state); else meter(e.data) };
+    Object.keys(val).forEach(p=>node.port.postMessage({p,v:val[p]}));
+    node.port.postMessage({p:'budget',v:+$('budget').value});
+    for (let i=0;i<NTRK;i++) setTrack(i,{});
+    const lat=(ctx.baseLatency+(ctx.outputLatency||0))*1000;
+    REPORT.audio={sampleRate:ctx.sampleRate,baseMs:+(ctx.baseLatency*1000).toFixed(1),
+                  outMs:+((ctx.outputLatency||0)*1000).toFixed(1),totalMs:+lat.toFixed(1)};
+    $('info').textContent='sampleRate '+ctx.sampleRate+'Hz\nbase '+REPORT.audio.baseMs+'ms + out '+
+      REPORT.audio.outMs+'ms = '+REPORT.audio.totalMs+'ms';
+    ['bMidi','bFile','bGran','bExp','bClr'].forEach(b=>$(b).disabled=false);
+    this.textContent='起動済み';
+  } catch(e){ $('info').textContent='起動失敗: '+e.name+' — '+e.message; this.disabled=false }
+});
 
-    const lat = (ctx.baseLatency + (ctx.outputLatency || 0)) * 1000;
-    REPORT.audio = { sampleRate: ctx.sampleRate, baseMs: +(ctx.baseLatency * 1000).toFixed(1),
-                     outMs: +((ctx.outputLatency || 0) * 1000).toFixed(1), totalMs: +lat.toFixed(1) };
-    $('info').textContent =
-      'sampleRate ' + ctx.sampleRate + 'Hz\nbase ' + REPORT.audio.baseMs + 'ms + out ' +
-      REPORT.audio.outMs + 'ms = ' + REPORT.audio.totalMs + 'ms\n内蔵バッファで起動（音を読み込むと差し替わる）';
-    $('bMidi').disabled = false; $('bGran').disabled = false; $('bFile').disabled = false;
-    this.textContent = '起動済み';
-  } catch (e) {
-    $('info').textContent = '起動失敗: ' + e.name + ' — ' + e.message;
-    this.disabled = false;
+/* ---------- マイク ----------
+   音楽用なので自動処理は全部切る。既定のままだとエコーキャンセルと
+   ノイズ抑制が素材を台無しにする。 */
+$('bMic').addEventListener('click', async function(){
+  if (!ctx){ $('info').textContent='先に「エンジン起動」を押す'; return }
+  this.disabled=true;
+  try {
+    mic=await navigator.mediaDevices.getUserMedia({audio:{
+      echoCancellation:false, noiseSuppression:false, autoGainControl:false, channelCount:1 }});
+    micNode=ctx.createMediaStreamSource(mic); micNode.connect(node);
+    this.textContent='マイク接続済み'; this.classList.add('on');
+    REPORT.mic={ok:true, label:(mic.getAudioTracks()[0]||{}).label||''};
+  } catch(e){
+    this.disabled=false; this.textContent='マイク許可（失敗）';
+    $('info').textContent='マイク不可: '+e.name+' — '+e.message;
+    REPORT.mic={ok:false, err:e.name};
   }
 });
+$('bStop').addEventListener('click', ()=>{ if(node) node.port.postMessage({cmd:'recstop'}) });
+$('bClr').addEventListener('click', ()=>{ if(node) node.port.postMessage({cmd:'clearAll'}) });
 
-$('bGran').addEventListener('click', function () {
-  granOn = !granOn;
-  this.classList.toggle('on', granOn);
-  this.textContent = 'グラニュラー ' + (granOn ? 'OFF' : 'ON');
-  node.port.postMessage({ p: 'gOn', v: granOn });
-});
-
-document.querySelectorAll('.ecl').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('.ecl').forEach(x => x.classList.remove('on'));
-  b.classList.add('on');
-  if (node) node.port.postMessage({ p: 'ecLines', v: +b.dataset.n });
-}));
-
-/* 同時グレイン数は DENSITY × GRAIN SIZE で決まる。grainCap はアロケータが絞る
-   ための天井にすぎず、それだけ上げても粒は増えない（実測で踏んだ罠）。
-   プリセットは狙った同時数に必要な密度と粒長を実際に設定する。 */
-const PRESETS = [
-  { name:'予算テスト 64粒＋エコー×2', grains:64,  ec:2, size:0.12 },
-  { name:'限界 128粒＋エコー×8',      grains:128, ec:8, size:0.16 }
-];
-document.querySelectorAll('.preset').forEach(b => b.addEventListener('click', () => {
-  if (!node) return;
-  const q = PRESETS[+b.dataset.i];
-  setParam('gSize', q.size);
-  setParam('gDens', q.grains / q.size);      // 同時 q.grains 粒になる密度
-  node.port.postMessage({ p: 'grainCap', v: q.grains });
-  node.port.postMessage({ p: 'ecLines', v: q.ec });
-  document.querySelectorAll('.ecl').forEach(x => x.classList.toggle('on', +x.dataset.n === q.ec));
-  if (!granOn) $('bGran').click();
-  REPORT.preset = q.name;
-}));
-
-/* ---------- 音の読み込み ---------- */
-$('bFile').addEventListener('click', () => $('file').click());
-$('file').addEventListener('change', async e => {
-  const f = e.target.files[0];
-  if (!f) return;
-  /* 黙って return していたため「読み込んだのに内蔵音が鳴り続ける」が起きた。
-     失敗は必ず画面に出す。 */
-  if (!ctx) { $('info').textContent = '先に「エンジン起動」を押す'; return }
+/* ---------- ファイル ---------- */
+let fileTrk=0;
+$('bFile').addEventListener('click', ()=>$('file').click());
+$('file').addEventListener('change', async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  if (!ctx){ $('info').textContent='先に「エンジン起動」を押す'; return }
   try {
-    const ab = await f.arrayBuffer();
-    const d = await ctx.decodeAudioData(ab);
-    const n = d.length, mono = new Float32Array(n);
-    for (let c = 0; c < d.numberOfChannels; c++) {
-      const ch = d.getChannelData(c);
-      for (let i = 0; i < n; i++) mono[i] += ch[i] / d.numberOfChannels;
-    }
-    const sec = n / d.sampleRate;
-    const nrm = normalize(mono);
-    REPORT.srcNorm = nrm;
-    node.port.postMessage({ buf: mono }, [mono.buffer]);
-    $('src').textContent = f.name + ' / ' + sec.toFixed(1) + '秒 (×' + nrm.gain + ')';
-    REPORT.source = { name: f.name, sec: +sec.toFixed(2), sr: d.sampleRate, ch: d.numberOfChannels, norm: nrm };
-  } catch (err) { $('info').textContent += '\n読込失敗: ' + err.message }
+    const d=await ctx.decodeAudioData(await f.arrayBuffer());
+    const n=d.length, mono=new Float32Array(n);
+    for (let c=0;c<d.numberOfChannels;c++){ const ch=d.getChannelData(c);
+      for (let i=0;i<n;i++) mono[i]+=ch[i]/d.numberOfChannels }
+    const nrm=normalize(mono);
+    let t=T.findIndex(x=>!x.has); if (t<0) t=fileTrk++%NTRK;
+    node.port.postMessage({load:t, buf:mono},[mono.buffer]);
+    REPORT.source={name:f.name,sec:+(n/d.sampleRate).toFixed(2),trk:t+1,norm:nrm};
+    $('info').textContent+='\n読込 TRK'+(t+1)+': '+f.name+' '+(n/d.sampleRate).toFixed(1)+'秒 (×'+nrm.gain+')';
+  } catch(err){ $('info').textContent+='\n読込失敗: '+err.message }
 });
+
+/* ---------- 書き出し ---------- */
+$('bExp').addEventListener('click', function(){
+  if (mrec && mrec.state==='recording'){ mrec.stop(); return }
+  const parts=[];
+  mrec=new MediaRecorder(msd.stream);
+  mrec.ondataavailable=e=>{ if(e.data.size) parts.push(e.data) };
+  mrec.onstop=()=>{
+    const b=new Blob(parts,{type:mrec.mimeType});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(b);
+    a.download='pocketdesk-'+Date.now()+'.webm';
+    a.textContent='▼ '+(b.size/1024|0)+'KB を保存';
+    a.style.cssText='display:block;margin-top:8px;color:var(--acc)';
+    $('dl').innerHTML=''; $('dl').appendChild(a);
+    this.textContent='書き出し開始'; this.classList.remove('recing');
+  };
+  mrec.start();
+  this.textContent='書き出し停止'; this.classList.add('recing');
+});
+
+/* ---------- 卓の状態 ---------- */
+function deskState (s) {
+  $('loop').textContent = s.loopSec ? s.loopSec.toFixed(2)+'秒' : '未設定';
+  $('rst').textContent = s.rec==='rec'?'録音中':s.rec==='armed'?'待機（次の頭から）':'—';
+  $('bStop').disabled = s.rec==='idle';
+  for (let i=0;i<NTRK;i++){
+    T[i].has=s.has[i];
+    $('ch'+i).classList.toggle('has',s.has[i]);
+    $('s'+i).textContent=(s.has[i]?'録音済':'空')+' '+T[i].gain.toFixed(2);
+    $('r'+i).classList.toggle('recing', s.rec!=='idle' && s.recTrk===i);
+  }
+  REPORT.desk={loopSec:+(s.loopSec||0).toFixed(2), rec:s.rec, has:s.has};
+}
 
 /* ---------- 計器盤 ---------- */
-let worst = 0;
 function meter (d) {
-  const p = d.pct;
-  if (p > worst) worst = p;
-  $('pct').textContent = p.toFixed(1);
-  $('pct').className = p > 85 ? 'warn' : p < 70 ? 'good' : '';
-  $('barAll').style.width = Math.min(100, p) + '%';
-  $('barAll').style.background = p > 85 ? 'var(--ng)' : p > 70 ? 'var(--acc)' : 'var(--ok)';
-  $('pGran').textContent = d.granPct.toFixed(1);
-  $('pEcho').textContent = d.echoPct.toFixed(1);
-  $('pTrk').textContent  = d.trkPct.toFixed(1);
-  $('gl').textContent = d.grainLive;
-  $('gc').textContent = d.grainCap + (d.grainCap < d.grainAsk ? ' / ' + d.grainAsk : '');
-  $('mb').textContent = d.maxBlockMs;
-  $('pk').textContent = d.peak.toFixed(2);
-  $('cl').textContent = d.clipPct.toFixed(1);
-  $('cl').className = d.clipPct > 2 ? 'warn' : d.clipPct > 0.1 ? '' : 'good';
-  $('bs').textContent = d.bufSec ? d.bufSec.toFixed(2) + '秒' : '—';
-  $('thr').innerHTML = d.throttle ? '<small class="warn">絞り中</small>' : '';
-  REPORT.load = { pct:+p.toFixed(1), granPct:+d.granPct.toFixed(1), echoPct:+d.echoPct.toFixed(1),
-                  trkPct:+d.trkPct.toFixed(1), grainLive:d.grainLive, grainCap:d.grainCap,
-                  grainAsk:d.grainAsk, ecLines:d.ecLines, maxBlockMs:d.maxBlockMs, bufSec:d.bufSec, peak:+d.peak.toFixed(3), clipPct:+d.clipPct.toFixed(2),
-                  budgetMs:+d.budgetMs.toFixed(2), throttle:d.throttle, worstPct:+worst.toFixed(1) };
+  const p=d.pct;
+  $('pct').textContent=p.toFixed(1);
+  $('barAll').style.width=Math.min(100,p)+'%';
+  $('barAll').style.background=p>85?'var(--ng)':p>70?'var(--acc)':'var(--ok)';
+  $('pTrk').textContent=d.trkPct.toFixed(1);
+  $('pGran').textContent=d.granPct.toFixed(1);
+  $('pEcho').textContent=d.echoPct.toFixed(1);
+  $('pk').textContent=d.peak.toFixed(2);
+  $('cl').textContent=d.clipPct.toFixed(1);
+  $('cl').style.color=d.clipPct>2?'var(--ng)':d.clipPct>0.1?'':'var(--ok)';
+  $('gl').textContent=d.grainLive+(d.grainCap<d.grainAsk?' /上限'+d.grainCap:'');
+  $('thr').innerHTML=d.throttle?'<small style="color:var(--ng)">絞り中</small>':'';
+  $('inp').textContent=d.inPeak>0.001?d.inPeak.toFixed(2):'—';
+  $('inp').style.color=d.inPeak>0.95?'var(--ng)':d.inPeak>0.7?'var(--acc)':'';
+  $('run').firstChild.style.width=(d.clockPos*100)+'%';
+  deskState(d);
+  REPORT.load={pct:+p.toFixed(1),trkPct:+d.trkPct.toFixed(1),granPct:+d.granPct.toFixed(1),
+    echoPct:+d.echoPct.toFixed(1),peak:+d.peak.toFixed(3),clipPct:+d.clipPct.toFixed(2),
+    inPeak:+d.inPeak.toFixed(3),grainLive:d.grainLive,grainCap:d.grainCap,
+    loopSec:+(d.loopSec||0).toFixed(2),maxBlockMs:d.maxBlockMs,throttle:d.throttle};
 }
 
 /* ---------- MIDI ---------- */
-const logs = [];
-const midi = createMidi({
-  onParam: (p, v, key) => setParam(p, v, key),
-  onNote:  (n, on) => { if (on) trig((n - 36) & 7, true) },
-  onStatus: s => {
-    REPORT.midi = { ok:s.ok, names:s.names, map:s.map, seen:s.seen };
-    $('midiInfo').textContent = (s.ok ? '✓ ' + s.names.join(' / ') : '! 入力0台（USB-OTGで挿したか）') +
-      '\n既定マッピング: ' + Object.entries(s.map).slice(0, 13).map(([k, v]) => 'CC' + k.split(':')[1] + '→' + v).join(' ');
-  },
-  onLog: l => { logs.push(l); if (logs.length > 40) logs.shift(); $('midiLog').textContent = logs.join('\n') }
+const logs=[];
+const midi=createMidi({
+  onTrack:(i,o)=>setTrack(i,o),
+  onParam:(p,v)=>setParam(p,v),
+  onCmd:(c,i)=>{ if(!node) return;
+    if (c==='rec') node.port.postMessage({cmd:'rec',trk:i});
+    else if (c==='recstop') node.port.postMessage({cmd:'recstop'});
+    else if (c==='pad') setTrack(i,{toggleMute:true}); },
+  onStatus:s=>{ REPORT.midi={ok:s.ok,names:s.names,layer:s.layer,seen:s.seen};
+    $('midiInfo').textContent=(s.ok?'✓ '+s.names.join(' / '):'! 入力0台（USB-OTGで挿したか）')+
+      '\nノブ層: '+(s.layer==='send'?'SEND（各トラック→エコー）':'FX（'+FX_KNOBS.slice(0,4).join(' ')+' …）'); },
+  onLog:l=>{ logs.push(l); if(logs.length>30)logs.shift(); $('midiLog').textContent=logs.join('\n') }
 });
-$('bMidi').addEventListener('click', async function () {
-  this.disabled = true;
-  try { await midi.connect(); this.textContent = 'MIDI接続済み'; this.classList.add('on') }
-  catch (e) { $('midiInfo').textContent = '✗ ' + e.message; this.disabled = false }
+$('bMidi').addEventListener('click', async function(){
+  this.disabled=true;
+  try { await midi.connect(); this.textContent='MIDI接続済み'; this.classList.add('on') }
+  catch(e){ $('midiInfo').textContent='✗ '+e.message; this.disabled=false }
 });
 
-$('bCopy').addEventListener('click', async function () {
-  REPORT.env = { ua: navigator.userAgent, screen: innerWidth + 'x' + innerHeight + ' @' + devicePixelRatio,
-                 cores: navigator.hardwareConcurrency, mem: navigator.deviceMemory,
-                 mode: matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser' };
-  const txt = '=== v2 engine ' + new Date().toISOString() + ' ===\n' + JSON.stringify(REPORT, null, 2);
-  $('out').textContent = txt;
-  try { await navigator.clipboard.writeText(txt); this.textContent = 'コピーした' }
-  catch (e) { this.textContent = '下のテキストを選んでコピー' }
+$('bCopy').addEventListener('click', async function(){
+  REPORT.env={ua:navigator.userAgent,screen:innerWidth+'x'+innerHeight+' @'+devicePixelRatio,
+    cores:navigator.hardwareConcurrency,mem:navigator.deviceMemory,
+    mode:matchMedia('(display-mode: standalone)').matches?'standalone':'browser'};
+  const txt='=== pocket desk '+new Date().toISOString()+' ===\n'+JSON.stringify(REPORT,null,2);
+  $('out').textContent=txt;
+  try { await navigator.clipboard.writeText(txt); this.textContent='コピーした' }
+  catch(e){ this.textContent='下のテキストを選んでコピー' }
 });
 </script>
