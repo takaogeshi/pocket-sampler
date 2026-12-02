@@ -3,7 +3,7 @@
    裏で取り直して次回起動時に新版へ入れ替わる (stale-while-revalidate)。
    録音したサンプルは IndexedDB 側の管轄なのでここでは一切触らない。 */
 
-var VERSION   = 'v5';
+var VERSION   = 'v6';
 var SHELL     = 'ps-shell-' + VERSION;   // アプリ本体
 var RUNTIME   = 'ps-run-'   + VERSION;   // フォント等の外部リソース
 var FALLBACK  = './index.html';

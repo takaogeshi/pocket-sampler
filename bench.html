@@ -96,7 +96,8 @@
   <h2><span class="no">4</span>MIDI</h2>
   <p class="note">許可を求めてくる。接続した機器が出るか、CCが届くかを見る。<b>「MIDI割当」を押してからツマミを回すと、上のエコーがそれで動く。</b></p>
   <button class="go" id="bMidi">MIDI を有効にする</button>
-  <button id="bLearn" disabled>MIDI割当：次に動かしたツマミ → TIME</button>
+  <p class="note">ツマミ/スライダーを動かすだけで<b>自動で割り当たる</b>。初めて動かした順に TIME → FEEDBK → WOW → TONE → MIX。</p>
+  <button id="bLearn" disabled>手動で割当：次に動かしたツマミ → TIME</button>
   <div class="res" id="midiRes"></div>
   <div id="log"></div>
 </section>
@@ -440,6 +441,15 @@ PARAMS.forEach(function(p){
   showVal(p);
 });
 
+/* 割当をツマミのラベルに出す。見えないと「効いてない」と区別できない。 */
+function tagParam(p, ch, cc){
+  var lab = document.querySelector('.k label[data-p=' + p + ']');
+  if (!lab) return;
+  if (!lab.dataset.base) lab.dataset.base = lab.textContent;
+  lab.textContent = lab.dataset.base + ' [CC' + cc + ']';
+  lab.style.color = 'var(--acc)';
+}
+
 function setLines(n){
   ecCount = n;
   if (ecNode) ecNode.port.postMessage({ lines: n });
@@ -544,6 +554,7 @@ $('bMidi').addEventListener('click', async function(){
         '\n' + ins.concat(outs).join('\n');
       REPORT.midi = { supported: true, inputs: ins, outputs: outs };
       $('bLearn').disabled = !n;
+      REPORT.midiMap = ccMap;
     };
     render();
     midiAccess.onstatechange = function(e){
@@ -561,10 +572,22 @@ $('bMidi').addEventListener('click', async function(){
         if (st === 0xb0){
           var key = ch + ':' + d[1];
           ccStats[key] = (ccStats[key] || 0) + 1;
+          /* 自動割当：初めて見たCCを PARAMS の順に当てていく。
+             学習ボタンを押さないと何も効かない設計は、実機で「MIDIは繋がるのに
+             音が変わらない」という形で失敗した。押さなくても繋がるのが正しい。 */
+          if (!learnTarget && !ccMap[key]){
+            var taken = {};
+            for (var kk in ccMap) taken[ccMap[kk]] = 1;
+            for (var pi = 0; pi < PARAMS.length; pi++){
+              if (!taken[PARAMS[pi]]){ learnTarget = PARAMS[pi]; break }
+            }
+            if (learnTarget) logln('--- 自動割当: CC' + d[1] + ' → ' + learnTarget.toUpperCase());
+          }
           if (learnTarget){
             ccMap[key] = learnTarget;
+            tagParam(learnTarget, ch, d[1]);
             logln('>>> 割当: CC' + d[1] + '(ch' + ch + ') → ' + learnTarget.toUpperCase());
-            $('bLearn').textContent = 'MIDI割当：CC' + d[1] + ' → ' + learnTarget.toUpperCase() + '（押すと再割当）';
+            $('bLearn').textContent = 'CC' + d[1] + ' → ' + learnTarget.toUpperCase() + ' に割当（押すと TIME を再割当）';
             document.querySelector('.k label[data-p=' + learnTarget + ']').parentNode.classList.remove('learn');
             learnTarget = null;
             REPORT.midiMap = ccMap;
@@ -590,7 +613,7 @@ $('bMidi').addEventListener('click', async function(){
 $('bLearn').addEventListener('click', function(){
   learnTarget = 'time';
   document.querySelector('.k label[data-p=time]').parentNode.classList.add('learn');
-  this.textContent = 'MIDI割当：待ち受け中…ツマミを回して';
+  this.textContent = '待ち受け中…ツマミを回して';
   logln('--- MIDI learn: 次に来たCCを TIME に割り当てる ---');
 });
 
@@ -629,7 +652,13 @@ $('bLearn').addEventListener('click', function(){
 /* ============================ コピー ============================ */
 $('bCopy').addEventListener('click', async function(){
   REPORT.ccSeen = ccStats;
-  var txt = '=== bench ' + new Date().toISOString() + ' ===\n' + JSON.stringify(REPORT, null, 2) +
+  /* 測り忘れを本人にも俺にも分かるようにする。前回 1.レイテンシ と 2.グラニュラー が
+     抜けたまま貼られて、判定に必要な数字が無かった。 */
+  var need = { latency:'1.出力レイテンシ', cpu:'2.グラニュラー上限', echo:'3.テープエコー', midi:'4.MIDI' };
+  var miss = Object.keys(need).filter(function(k){ return !REPORT[k] }).map(function(k){ return need[k] });
+  var txt = '=== bench ' + new Date().toISOString() + ' ===\n' +
+            (miss.length ? '!! 未測定: ' + miss.join(' / ') + '\n' : '') +
+            JSON.stringify(REPORT, null, 2) +
             '\n\n--- midi log ---\n' + $('log').textContent;
   try { await navigator.clipboard.writeText(txt); this.textContent = 'コピーした ✓' }
   catch(e){ logln(txt) ; this.textContent = 'ログに出した（長押しで選択）' }
