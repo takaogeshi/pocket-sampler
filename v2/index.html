@@ -53,6 +53,7 @@ pre{ background:#0a0c0f; border:1px solid var(--ln); border-radius:8px; padding:
     <div class="bar"><i id="barAll"></i></div>
     <div class="lg"><span>グラニュラー <b id="pGran">—</b>%</span><span>エコー <b id="pEcho">—</b>%</span><span>再生 <b id="pTrk">—</b>%</span></div>
     <div class="lg" style="margin-top:6px"><span>グレイン <b id="gl">—</b></span><span>上限 <b id="gc">—</b></span><span>最悪ブロック <b id="mb">—</b>ms</span></div>
+    <div class="lg" style="margin-top:6px"><span>ピーク <b id="pk">—</b></span><span>潰れ <b id="cl">—</b>%</span></div>
   </div>
   <div class="k"><label>CPU予算（超えるとグレインを削る）</label><span class="v" id="vBudget">65</span></div>
   <input type="range" id="budget" min="30" max="95" step="1" value="65">
@@ -112,10 +113,10 @@ pre{ background:#0a0c0f; border:1px solid var(--ln); border-radius:8px; padding:
 </section>
 
 <script type="module">
-import { SPEC } from './host/params.js?v2.0.2';
-import { createMidi } from './host/midi.js?v2.0.2';
+import { SPEC } from './host/params.js?v2.0.3';
+import { createMidi } from './host/midi.js?v2.0.3';
 
-const VER = 'v2.0.2';
+const VER = 'v2.0.3';
 const $ = id => document.getElementById(id);
 const GRAN = ['gSize','gDens','gPitch','gSpread','gPos','gGain','gSend'];
 const ECHO = ['ecTime','ecFb','ecWow','ecTone','ecMix','master'];
@@ -173,17 +174,25 @@ $('budget').addEventListener('input', e => {
   if (node) node.port.postMessage({ p: 'budget', v: parseFloat(e.target.value) });
 });
 
-/* 無音だと何も確かめられないので、音が無いときは内蔵バッファを作る */
+/* 内蔵素材。最初の版は白色ノイズ入りで、しかも t%0.5 の不連続で0.5秒ごとに
+   クリックが入っていた。負荷発生器としては機能したが音楽素材ではなく、
+   「ノイズにまみれる」の一因だった。撥弦系の減衰音を4音並べる。
+   粒にして面白くなるよう音高を変えてある。ピークは約0.4でヘッドルームを残す。 */
 function makeBuf (sr) {
-  const n = sr * 2, b = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const t = i / sr;
-    const env = Math.exp(-((t % 0.5) * 6));
-    b[i] = env * 0.5 * (Math.sin(2 * Math.PI * 110 * t) +
-                        0.5 * Math.sin(2 * Math.PI * 221 * t) +
-                        0.3 * Math.sin(2 * Math.PI * 333.7 * t) +
-                        0.15 * (Math.random() * 2 - 1));
-  }
+  const notes = [220, 261.63, 329.63, 440];      // Aマイナー
+  const seg = (sr / 2) | 0;                      // 1音0.5秒
+  const b = new Float32Array(seg * notes.length);
+  notes.forEach((f, k) => {
+    for (let i = 0; i < seg; i++) {
+      const t = i / sr;
+      const env = Math.exp(-t * 3.2) * (1 - Math.exp(-t * 700));   // 立ち上がりを滑らかに
+      const v = Math.sin(2 * Math.PI * f * t)
+              + 0.45 * Math.sin(2 * Math.PI * f * 2 * t)
+              + 0.22 * Math.sin(2 * Math.PI * f * 3 * t)
+              + 0.10 * Math.sin(2 * Math.PI * f * 4.02 * t);
+      b[k * seg + i] = env * v * 0.22;
+    }
+  });
   return b;
 }
 
@@ -222,7 +231,6 @@ $('bGran').addEventListener('click', function () {
   this.classList.toggle('on', granOn);
   this.textContent = 'グラニュラー ' + (granOn ? 'OFF' : 'ON');
   node.port.postMessage({ p: 'gOn', v: granOn });
-  if (granOn) node.port.postMessage({ trk: 0, loop: true }), trig(0, true);
 });
 
 document.querySelectorAll('.ecl').forEach(b => b.addEventListener('click', () => {
@@ -282,10 +290,13 @@ function meter (d) {
   $('gl').textContent = d.grainLive;
   $('gc').textContent = d.grainCap + (d.grainCap < d.grainAsk ? ' / ' + d.grainAsk : '');
   $('mb').textContent = d.maxBlockMs;
+  $('pk').textContent = d.peak.toFixed(2);
+  $('cl').textContent = d.clipPct.toFixed(1);
+  $('cl').className = d.clipPct > 2 ? 'warn' : d.clipPct > 0.1 ? '' : 'good';
   $('thr').innerHTML = d.throttle ? '<small class="warn">絞り中</small>' : '';
   REPORT.load = { pct:+p.toFixed(1), granPct:+d.granPct.toFixed(1), echoPct:+d.echoPct.toFixed(1),
                   trkPct:+d.trkPct.toFixed(1), grainLive:d.grainLive, grainCap:d.grainCap,
-                  grainAsk:d.grainAsk, ecLines:d.ecLines, maxBlockMs:d.maxBlockMs,
+                  grainAsk:d.grainAsk, ecLines:d.ecLines, maxBlockMs:d.maxBlockMs, peak:+d.peak.toFixed(3), clipPct:+d.clipPct.toFixed(2),
                   budgetMs:+d.budgetMs.toFixed(2), throttle:d.throttle, worstPct:+worst.toFixed(1) };
 }
 

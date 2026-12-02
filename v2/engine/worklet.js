@@ -41,6 +41,7 @@ class Engine extends AudioWorkletProcessor {
     /* ---------- 計測 ---------- */
     this.blocks = 0; this.maxMs = 0;
     this.tAll = 0; this.tTrk = 0; this.tGran = 0; this.tEcho = 0;
+    this.peak = 0; this.clip = 0; this.nSamp = 0;
 
     /* ---------- サンプル ---------- */
     this.buf = null; this.bufLen = 0;
@@ -183,6 +184,17 @@ class Engine extends AudioWorkletProcessor {
       const gs = this.grains;
       const lenS = Math.max(64, (this.gSize * sr) | 0);
       const perBlock = this.gDens * L / sr;
+      /* 重なり数 = 密度 × 粒長。位相はばらばらなので電力が足し算になり、
+         振幅は √重なり で増える。正規化しないと62粒で RMS 1.9 になり
+         出力段で全部潰れる＝ノイズ。これがグラニュラーの必須条件。
+         実際の重なりは上限で制限されるので、そちらで割る。こうすると
+         アロケータが絞っても音量が変わらない（絞りが音量差として聞こえない）。 */
+      const overlap = Math.max(1, Math.min(this.gDens * this.gSize, this.grainCap));
+      /* ハン窓のRMSは √(3/8)=0.612 なので、1/√重なり だけでは 0.6倍 暗くなる。
+         その分を戻す（1/0.612=1.63）。素材の音量には依存しない式にしてあるので、
+         音の大きいファイルを読んでも破綻しない。はみ出す分は出力段が滑らかに潰し、
+         潰れた量はメーターに出る。 */
+      const gNorm = 1.633 / Math.sqrt(overlap);
       this.gClock += perBlock;
       let live = 0;
       for (let k = 0; k < MAXGRAIN; k++) if (gs[k].on) live++;
@@ -201,7 +213,7 @@ class Engine extends AudioWorkletProcessor {
         if (p > this.bufLen - lenS - 2) p = Math.max(0, this.bufLen - lenS - 2);
         const g = gs[slot];
         g.on = true; g.pos = p; g.len = lenS; g.age = 0;
-        g.rate = this.gPitch; g.amp = this.gGain;
+        g.rate = this.gPitch; g.amp = this.gGain * gNorm;
         live++;
       }
 
@@ -272,11 +284,20 @@ class Engine extends AudioWorkletProcessor {
     this.tEcho += NOW() - tC;
 
     /* ---------- 出力 ---------- */
-    const mg = this.master;
+    /* ハードクリップは「ノイズにまみれる」の正体だった。0.8 までは素通しで、
+       そこから上だけ滑らかに潰す。潰れた数は数えて表に出す（原因が見えないと直せない）。 */
+    const mg = this.master, T = 0.8, R = 1 - T;
     for (let i = 0; i < L; i++) {
       let v = dry[i] * mg;
-      out[i] = v > 1 ? 1 : v < -1 ? -1 : v;     // 最終段だけ素直にクリップ
+      const a = v < 0 ? -v : v;
+      if (a > this.peak) this.peak = a;
+      if (a > T) {
+        this.clip++;
+        v = (v < 0 ? -1 : 1) * (T + R * Math.tanh((a - T) / R));
+      }
+      out[i] = v;
     }
+    this.nSamp += L;
 
     /* ---------- 計測とアロケータ ---------- */
     const dt = NOW() - t0;
@@ -307,10 +328,12 @@ class Engine extends AudioWorkletProcessor {
         maxBlockMs: this.maxMs, budgetMs: budgetMs,
         grainCap: this.grainCap, grainAsk: this.grainCapAsk, grainLive: this.gLive,
         ecLines: this.ecLines, throttle: this.throttle, acted: acted,
-        blocks: this.blocks, sumMs: this.tAll
+        blocks: this.blocks, sumMs: this.tAll,
+        peak: this.peak, clipPct: this.nSamp ? this.clip / this.nSamp * 100 : 0
       });
       this.blocks = 0; this.maxMs = 0;
       this.tAll = this.tTrk = this.tGran = this.tEcho = 0;
+      this.peak = 0; this.clip = 0; this.nSamp = 0;
     }
     return true;
   }
