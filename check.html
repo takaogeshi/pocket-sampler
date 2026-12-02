@@ -51,6 +51,19 @@
 <p class="sub"><a href="./">← サンプラーに戻る</a></p>
 
 <script>
+/* beforeinstallprompt はページ読み込み直後に飛んでくるので、
+   他の非同期処理を待たずにパース時点で捕まえておく。
+   後から addEventListener しても間に合わない。 */
+var BIP_WAIT = 8000;
+var BIP = new Promise(function(res){
+  var done = false;
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault();
+    if (!done) { done = true; res(e) }
+  });
+  setTimeout(function(){ if (!done) { done = true; res(null) } }, BIP_WAIT);
+});
+
 var LOG = [];
 function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c] }) }
 function sec(title){
@@ -196,16 +209,7 @@ function verdict(cls, text){
   row(s3, 'na', 'getInstalledRelatedApps', related);
 
   /* beforeinstallprompt を待つ */
-  var bip = window.__bip || null;
-  if (!bip) {
-    bip = await new Promise(function(r){
-      var done = false;
-      window.addEventListener('beforeinstallprompt', function(e){
-        e.preventDefault(); if (!done) { done = true; r(e) }
-      });
-      setTimeout(function(){ if (!done) { done = true; r(null) } }, 6000);
-    });
-  }
+  var bip = await BIP;
   if (bip) {
     row(s3, 'ok', 'beforeinstallprompt', '発火した（インストール可能）');
     var b = document.getElementById('bInstall');
@@ -217,7 +221,7 @@ function verdict(cls, text){
     });
   } else {
     row(s3, standalone ? 'na' : 'warn', 'beforeinstallprompt',
-        standalone ? '（既にアプリとして起動中なので出ない）' : '6秒待ったが発火しなかった');
+        standalone ? '（既にアプリとして起動中なので出ない）' : (BIP_WAIT/1000) + '秒待ったが発火しなかった');
     if (!standalone) warns.push('NO_BIP');
   }
 
