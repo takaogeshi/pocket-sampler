@@ -3,7 +3,7 @@
    裏で取り直して次回起動時に新版へ入れ替わる (stale-while-revalidate)。
    録音したサンプルは IndexedDB 側の管轄なのでここでは一切触らない。 */
 
-var VERSION   = 'v4';
+var VERSION   = 'v5';
 var SHELL     = 'ps-shell-' + VERSION;   // アプリ本体
 var RUNTIME   = 'ps-run-'   + VERSION;   // フォント等の外部リソース
 var FALLBACK  = './index.html';
@@ -64,9 +64,15 @@ self.addEventListener('fetch', function(e){
   try{ url = new URL(req.url) }catch(err){ return }
 
   // ページ遷移・起動
+  // 実在するページ(index.html / check.html 等)はそのURLで解決し、
+  // 見つからない時だけ index.html にフォールバックする。
+  // ここで常に FALLBACK を返すと、同じスコープの別ページが開けなくなる。
   if(req.mode === 'navigate'){
     e.respondWith(
-      swr(new Request(FALLBACK, {cache:'no-store'}), SHELL).catch(function(){
+      swr(req, SHELL).then(function(res){
+        if(res && (res.ok || res.type === 'opaque')) return res;
+        return caches.match(FALLBACK).then(function(r){ return r || res || Response.error() });
+      }).catch(function(){
         return caches.match(FALLBACK).then(function(r){ return r || Response.error() });
       })
     );

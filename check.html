@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PWA 診断 — Pocket Sampler</title>
+<style>
+  :root{ --bg:#0b0d0f; --card:#15181b; --line:#2a2f34; --fg:#e8eaec; --dim:#8d969e;
+         --ok:#3ddc84; --ng:#ff5f56; --warn:#ffb02e; }
+  *{ box-sizing:border-box }
+  body{ margin:0; padding:16px; background:var(--bg); color:var(--fg);
+        font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+        -webkit-text-size-adjust:100% }
+  h1{ font-size:17px; margin:0 0 4px }
+  .sub{ color:var(--dim); font-size:13px; margin:0 0 16px }
+  #verdict{ border-radius:12px; padding:14px 16px; margin:0 0 16px; font-weight:700; font-size:16px;
+            border:1px solid var(--line); background:var(--card); white-space:pre-wrap }
+  #verdict.ok{ border-color:var(--ok); color:var(--ok) }
+  #verdict.ng{ border-color:var(--ng); color:var(--ng) }
+  #verdict.warn{ border-color:var(--warn); color:var(--warn) }
+  section{ background:var(--card); border:1px solid var(--line); border-radius:12px;
+           padding:4px 14px; margin:0 0 12px }
+  h2{ font-size:13px; color:var(--dim); font-weight:600; margin:12px 0 8px;
+      text-transform:uppercase; letter-spacing:.06em }
+  .row{ display:flex; gap:10px; align-items:flex-start; padding:7px 0;
+        border-top:1px solid var(--line) }
+  .row:first-of-type{ border-top:0 }
+  .mk{ flex:0 0 1.3em; text-align:center; font-weight:700 }
+  .mk.ok{ color:var(--ok) } .mk.ng{ color:var(--ng) } .mk.warn{ color:var(--warn) } .mk.na{ color:var(--dim) }
+  .k{ flex:0 0 38%; color:var(--dim); font-size:13px }
+  .v{ flex:1; min-width:0; word-break:break-all; font-size:13px;
+      font-family:ui-monospace,SFMono-Regular,Menlo,monospace }
+  button{ width:100%; padding:14px; font-size:15px; font-weight:700; border-radius:10px;
+          border:1px solid var(--line); background:#1f242a; color:var(--fg); margin:0 0 10px }
+  button:active{ background:#2a3038 }
+  #out{ width:100%; height:150px; background:#0e1114; color:var(--dim); border:1px solid var(--line);
+        border-radius:10px; padding:10px; font:11px/1.5 ui-monospace,Menlo,monospace; display:none }
+  a{ color:#6cb6ff }
+</style>
+</head>
+<body>
+<h1>PWA 診断</h1>
+<p class="sub">この端末・このブラウザで Pocket Sampler がインストールできるか調べる</p>
+<div id="verdict">調べてる…</div>
+<button id="bInstall" hidden>▸ ここからインストールする</button>
+<div id="body"></div>
+<button id="bCopy">結果を全部コピー</button>
+<textarea id="out" readonly></textarea>
+<p class="sub"><a href="./">← サンプラーに戻る</a></p>
+
+<script>
+var LOG = [];
+function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c] }) }
+function sec(title){
+  var s = document.createElement('section');
+  var h = document.createElement('h2'); h.textContent = title; s.appendChild(h);
+  document.getElementById('body').appendChild(s);
+  LOG.push('', '== ' + title + ' ==');
+  return s;
+}
+function row(s, mark, key, val){
+  var d = document.createElement('div'); d.className = 'row';
+  var m = {ok:'✓', ng:'✗', warn:'!', na:'–'}[mark] || '–';
+  d.innerHTML = '<span class="mk ' + mark + '">' + m + '</span>' +
+                '<span class="k">' + esc(key) + '</span>' +
+                '<span class="v">' + esc(val) + '</span>';
+  s.appendChild(d);
+  LOG.push([m, key, val].join('\t'));
+}
+function verdict(cls, text){
+  var v = document.getElementById('verdict');
+  v.className = cls; v.textContent = text;
+  LOG.unshift('### ' + text, '');
+}
+
+(async function(){
+  var ua = navigator.userAgent;
+  var fails = [], warns = [];
+
+  /* ---------- 1. ブラウザ ---------- */
+  var s1 = sec('ブラウザ');
+  var isWebView = /;\s*wv\)/.test(ua) || /\bwv\b/.test(ua);
+  var inApp = (ua.match(/(Line|FBAN|FBAV|Instagram|Twitter|MicroMessenger|KAKAOTALK|Snapchat|Pinterest|SamsungBrowser|DuckDuckGo|YJApp|SmartNews)/i) || [])[1] || '';
+  var isAndroid = /Android/.test(ua);
+  var isiOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var chromeVer = (ua.match(/Chrome\/(\d+)/) || [])[1] || '';
+  var brands = (navigator.userAgentData && navigator.userAgentData.brands || [])
+                 .map(function(b){ return b.brand + ' ' + b.version }).join(', ');
+
+  row(s1, 'na', 'User-Agent', ua);
+  row(s1, 'na', 'OS', isAndroid ? 'Android' : isiOS ? 'iOS' : (navigator.platform || '不明'));
+  if (brands) row(s1, 'na', 'brands', brands);
+
+  if (isWebView) { row(s1, 'ng', 'WebView', 'アプリ内ブラウザ（WebViewはインストール不可）'); fails.push('WEBVIEW'); }
+  else row(s1, 'ok', 'WebView', 'ではない');
+
+  if (inApp) { row(s1, 'ng', 'アプリ内ブラウザ', inApp + ' の中で開いている'); fails.push('INAPP:' + inApp); }
+  else row(s1, 'ok', 'アプリ内ブラウザ', '検出なし');
+
+  if (isAndroid) {
+    if (chromeVer && !inApp) row(s1, 'ok', 'Chrome', 'バージョン ' + chromeVer);
+    else row(s1, 'warn', 'Chrome', chromeVer ? ('Chrome ' + chromeVer + ' 系だが別アプリの可能性') : 'Chrome ではない');
+  } else if (isiOS) {
+    var iosReal = /CriOS|FxiOS|EdgiOS/.test(ua);
+    if (iosReal) { row(s1, 'ng', 'iOS', 'Safari 以外では追加できない（Safariで開く）'); fails.push('IOS_NOT_SAFARI'); }
+    else row(s1, 'warn', 'iOS', 'Safari。共有ボタン →「ホーム画面に追加」から');
+  }
+
+  /* ---------- 2. インストール要件 ---------- */
+  var s2 = sec('インストール要件');
+  row(s2, location.protocol === 'https:' || isSecureContext ? 'ok' : 'ng',
+      'secure context', location.protocol + ' / isSecureContext=' + isSecureContext);
+  if (!isSecureContext) fails.push('NOT_SECURE');
+
+  /* マニフェスト */
+  var mf = null, mfErr = '';
+  try {
+    var mr = await fetch('./manifest.webmanifest', {cache:'no-store'});
+    row(s2, mr.ok ? 'ok' : 'ng', 'manifest HTTP', mr.status + ' ' + (mr.headers.get('content-type')||''));
+    mf = await mr.json();
+  } catch (e) { mfErr = e.message; row(s2, 'ng', 'manifest', '取得失敗: ' + e.message); fails.push('NO_MANIFEST'); }
+
+  if (mf) {
+    row(s2, (mf.name||mf.short_name) ? 'ok' : 'ng', 'name', (mf.name||'') + ' / ' + (mf.short_name||''));
+    var dispOK = ['standalone','fullscreen','minimal-ui'].indexOf(mf.display) >= 0;
+    row(s2, dispOK ? 'ok' : 'ng', 'display', mf.display || '(なし)');
+    if (!dispOK) fails.push('BAD_DISPLAY');
+    row(s2, mf.start_url ? 'ok' : 'ng', 'start_url', mf.start_url || '(なし)');
+    var icons = mf.icons || [];
+    var has192 = icons.some(function(i){ return /(^|\s)192x192(\s|$)/.test(i.sizes||'') });
+    var has512 = icons.some(function(i){ return /(^|\s)512x512(\s|$)/.test(i.sizes||'') });
+    row(s2, has192 ? 'ok' : 'ng', 'icon 192', has192 ? 'ある' : 'ない');
+    row(s2, has512 ? 'ok' : 'ng', 'icon 512', has512 ? 'ある' : 'ない');
+    if (!has192 || !has512) fails.push('ICON_SIZE');
+
+    /* 実際に読めるか */
+    var loaded = await Promise.all(icons.map(function(i){
+      return new Promise(function(r){
+        var im = new Image();
+        im.onload  = function(){ r(i.src.split('/').pop() + ' ' + im.naturalWidth + 'x' + im.naturalHeight) };
+        im.onerror = function(){ r('FAIL ' + i.src) };
+        im.src = i.src;
+      });
+    }));
+    var badIcon = loaded.some(function(t){ return t.indexOf('FAIL') === 0 });
+    row(s2, badIcon ? 'ng' : 'ok', 'アイコン実読み込み', loaded.join(' / ') || '(なし)');
+    if (badIcon) fails.push('ICON_LOAD');
+  }
+
+  /* Service Worker */
+  if (!('serviceWorker' in navigator)) {
+    row(s2, 'ng', 'Service Worker', 'このブラウザは非対応');
+    fails.push('NO_SW_SUPPORT');
+  } else {
+    var reg = null, t0 = Date.now();
+    try {
+      reg = await navigator.serviceWorker.getRegistration('./');
+      if (!reg) { try { reg = await navigator.serviceWorker.register('./sw.js', {scope:'./'}) } catch(e){ mfErr = e.message } }
+      while (reg && !(reg.active && reg.active.state === 'activated') && Date.now() - t0 < 12000) {
+        await new Promise(function(r){ setTimeout(r, 300) });
+        reg = await navigator.serviceWorker.getRegistration('./');
+      }
+    } catch (e) { mfErr = e.message }
+
+    if (reg && reg.active) {
+      row(s2, 'ok', 'Service Worker', reg.active.state + ' / ' + (Date.now()-t0) + 'ms');
+      row(s2, 'na', 'SW scope', reg.scope);
+      row(s2, navigator.serviceWorker.controller ? 'ok' : 'warn', 'controller',
+          navigator.serviceWorker.controller ? 'あり' : 'なし（リロードで付く）');
+    } else {
+      row(s2, 'ng', 'Service Worker', '登録できない' + (mfErr ? ' — ' + mfErr : ''));
+      fails.push('SW_FAIL');
+    }
+  }
+
+  /* ---------- 3. インストール状態 ---------- */
+  var s3 = sec('インストール状態');
+  var standalone = matchMedia('(display-mode: standalone)').matches ||
+                   matchMedia('(display-mode: fullscreen)').matches ||
+                   matchMedia('(display-mode: minimal-ui)').matches ||
+                   navigator.standalone === true;
+  row(s3, standalone ? 'ok' : 'na', 'display-mode',
+      standalone ? 'standalone（＝アプリとして起動中）' : 'browser（タブで開いている）');
+
+  var related = 'API なし';
+  if (navigator.getInstalledRelatedApps) {
+    try { var a = await navigator.getInstalledRelatedApps(); related = a.length ? JSON.stringify(a) : '0件'; }
+    catch (e) { related = 'エラー: ' + e.message }
+  }
+  row(s3, 'na', 'getInstalledRelatedApps', related);
+
+  /* beforeinstallprompt を待つ */
+  var bip = window.__bip || null;
+  if (!bip) {
+    bip = await new Promise(function(r){
+      var done = false;
+      window.addEventListener('beforeinstallprompt', function(e){
+        e.preventDefault(); if (!done) { done = true; r(e) }
+      });
+      setTimeout(function(){ if (!done) { done = true; r(null) } }, 6000);
+    });
+  }
+  if (bip) {
+    row(s3, 'ok', 'beforeinstallprompt', '発火した（インストール可能）');
+    var b = document.getElementById('bInstall');
+    b.hidden = false;
+    b.addEventListener('click', async function(){
+      try { bip.prompt(); var c = await bip.userChoice;
+            verdict(c.outcome === 'accepted' ? 'ok' : 'warn', 'ユーザー選択: ' + c.outcome); }
+      catch (e) { verdict('ng', 'prompt 失敗: ' + e.message) }
+    });
+  } else {
+    row(s3, standalone ? 'na' : 'warn', 'beforeinstallprompt',
+        standalone ? '（既にアプリとして起動中なので出ない）' : '6秒待ったが発火しなかった');
+    if (!standalone) warns.push('NO_BIP');
+  }
+
+  /* ---------- 判定 ---------- */
+  if (standalone) {
+    verdict('ok', '✓ 既にアプリとして起動している（インストール済み）');
+  } else if (fails.indexOf('WEBVIEW') >= 0 || fails.some(function(f){ return f.indexOf('INAPP') === 0 })) {
+    verdict('ng', '✗ アプリ内ブラウザで開いている\n\nこれが原因。LINEやメールのリンクから開くと\nChrome ではなくアプリ内ブラウザが立ち上がる。\nURLをコピーして Chrome を自分で開いて貼り付ける。');
+  } else if (fails.indexOf('IOS_NOT_SAFARI') >= 0) {
+    verdict('ng', '✗ iOS では Safari 以外から追加できない\n\nSafari で開いて、共有ボタン →「ホーム画面に追加」');
+  } else if (isiOS) {
+    verdict('warn', '! iOS Safari は自動プロンプトが出ない\n\n共有ボタン →「ホーム画面に追加」で入る');
+  } else if (fails.length) {
+    verdict('ng', '✗ 要件を満たしていない: ' + fails.join(', '));
+  } else if (bip) {
+    verdict('ok', '✓ インストールできる\n\n上のボタンを押す。または\nChrome ⋮ →「アプリをインストール」/「ホーム画面に追加」');
+  } else {
+    verdict('warn', '! 要件は全部満たしているのに\n  beforeinstallprompt が出ない\n\nChrome ⋮ をもう一度見て\n「ホーム画面に追加」があればそれで入る。\n下のコピーを貼って送って。');
+  }
+
+  /* ---------- コピー ---------- */
+  LOG.push('', '-- raw --', 'url: ' + location.href, 'fails: ' + fails.join(','), 'warns: ' + warns.join(','));
+  var txt = LOG.join('\n');
+  document.getElementById('out').value = txt;
+  document.getElementById('bCopy').addEventListener('click', async function(){
+    var o = document.getElementById('out');
+    try { await navigator.clipboard.writeText(txt); this.textContent = 'コピーした ✓'; }
+    catch (e) { o.style.display = 'block'; o.select(); this.textContent = '↓ 長押しで選択してコピー'; }
+  });
+})().catch(function(e){ verdict('ng', '診断自体が落ちた: ' + e.message) });
+</script>
+</body>
+</html>
