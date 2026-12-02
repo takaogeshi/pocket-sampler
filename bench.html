@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>実機ベンチ — サンプラー次期版の判定</title>
+<meta name="theme-color" content="#15181b">
+<style>
+  :root{ --bg:#0b0d0f; --card:#15181b; --line:#2a2f34; --fg:#e8eaec; --dim:#8d969e;
+         --ok:#3ddc84; --ng:#ff5f56; --warn:#ffb02e; --acc:#6cb6ff }
+  *{ box-sizing:border-box }
+  body{ margin:0; padding:16px 16px 48px; background:var(--bg); color:var(--fg);
+        font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+        -webkit-text-size-adjust:100% }
+  h1{ font-size:18px; margin:0 0 2px }
+  .sub{ color:var(--dim); font-size:13px; margin:0 0 18px }
+  section{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin:0 0 14px }
+  h2{ font-size:14px; margin:0 0 10px; letter-spacing:.02em }
+  h2 .no{ color:var(--dim); font-weight:400; margin-right:6px }
+  p.note{ color:var(--dim); font-size:12px; margin:6px 0 10px }
+  button{ width:100%; padding:13px; font-size:15px; font-weight:700; border-radius:10px;
+          border:1px solid var(--line); background:#1f242a; color:var(--fg); margin:0 0 8px }
+  button:active{ background:#2a3038 }
+  button.go{ background:#20303f; border-color:#35576f; color:#bcdcff }
+  button.stop{ background:#3a2024; border-color:#6f3a3f; color:#ffc9c9 }
+  button[disabled]{ opacity:.4 }
+  .res{ font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace; white-space:pre-wrap;
+        word-break:break-all; color:var(--dim); margin:8px 0 0 }
+  .res b{ color:var(--fg); font-weight:700 }
+  .big{ font:700 28px/1.2 ui-monospace,Menlo,monospace; margin:6px 0 }
+  .big.ok{ color:var(--ok) } .big.ng{ color:var(--ng) } .big.warn{ color:var(--warn) }
+  .k{ display:flex; align-items:center; gap:10px; margin:9px 0 }
+  .k label{ flex:0 0 5.2em; font-size:12px; color:var(--dim) }
+  .k input[type=range]{ flex:1; min-width:0; accent-color:var(--acc) }
+  .k .val{ flex:0 0 3.6em; text-align:right; font:12px ui-monospace,Menlo,monospace }
+  .k.learn label{ color:var(--acc) }
+  #log{ height:140px; overflow:auto; background:#0e1114; border:1px solid var(--line);
+        border-radius:8px; padding:8px; font:11px/1.5 ui-monospace,Menlo,monospace; color:var(--dim) }
+  .meter{ height:8px; background:#0e1114; border:1px solid var(--line); border-radius:99px; overflow:hidden; margin:8px 0 }
+  .meter i{ display:block; height:100%; width:0; background:var(--ok); transition:width .15s }
+  .mulrow{ display:flex; gap:6px; margin:10px 0 2px }
+  .mulrow button{ width:auto; flex:1; padding:9px 0; font-size:13px; margin:0 }
+  .mulrow button.on{ background:#20303f; border-color:#35576f; color:#bcdcff }
+  table{ width:100%; border-collapse:collapse; font-size:12px }
+  td{ padding:5px 0; border-top:1px solid var(--line); vertical-align:top }
+  td:first-child{ color:var(--dim); width:42% }
+  td.v{ font-family:ui-monospace,Menlo,monospace; word-break:break-all }
+  a{ color:var(--acc) }
+</style>
+</head>
+<body>
+<h1>実機ベンチ</h1>
+<p class="sub">Pixel 6a で「エフェクト＋マルチトラック＋MIDI」版が成立するか測る</p>
+
+<section>
+  <h2><span class="no">1</span>出力レイテンシ</h2>
+  <p class="note">latencyHint を振って一番小さい値を探す。50ms 以下なら演奏可。100ms 超えると live は厳しい。</p>
+  <button class="go" id="bLat">測る</button>
+  <div class="big" id="latBig">—</div>
+  <div class="res" id="latRes"></div>
+</section>
+
+<section>
+  <h2><span class="no">2</span>グラニュラーのCPU天井</h2>
+  <p class="note">AudioWorklet で実際にグレインを鳴らしながら、process() の実処理時間を持ち時間と比べる。負荷70%超、または1ブロックが予算の2倍を超えた所で打ち切り。<br>
+  <span style="color:#6cb6ff">計測方法：worklet 内に performance.now() も renderCapacity API も存在しないため（実測確認済み）、Date.now() の 1ms 分解能を300ブロック積算して負荷率を出している。</span></p>
+  <button class="go" id="bCpu">ランプテスト開始</button>
+  <button class="stop" id="bCpuStop" disabled>止める</button>
+  <div class="big" id="cpuBig">—</div>
+  <div class="meter"><i id="cpuBar"></i></div>
+  <div class="res" id="cpuRes"></div>
+</section>
+
+<section>
+  <h2><span class="no">3</span>RE-201風テープエコー</h2>
+  <p class="note">3ヘッド + ワウフラッター + 飽和フィードバック。<b>実際に鳴らして音とCPUを確かめる。</b>音量は小さめから。</p>
+  <button class="go" id="bEcho">鳴らす</button>
+  <button class="stop" id="bEchoStop" disabled>止める</button>
+  <div class="mulrow" id="mulRow">
+    <button class="mul on" data-n="1">×1</button>
+    <button class="mul" data-n="2">×2</button>
+    <button class="mul" data-n="4">×4</button>
+    <button class="mul" data-n="8">×8</button>
+    <button class="mul" data-n="16">×16</button>
+  </div>
+  <p class="note" style="margin-top:4px">1本では測定限界以下になるので、多重化して実測する。<b>何本まで積めるかがマルチトラックFXの上限。</b></p>
+  <div class="k"><label data-p="time">TIME</label><input type="range" id="pTime" min="0.03" max="0.9" step="0.001" value="0.28"><span class="val" id="vTime">280ms</span></div>
+  <div class="k"><label data-p="fb">FEEDBK</label><input type="range" id="pFb" min="0" max="1.15" step="0.01" value="0.55"><span class="val" id="vFb">0.55</span></div>
+  <div class="k"><label data-p="wow">WOW</label><input type="range" id="pWow" min="0" max="1" step="0.01" value="0.35"><span class="val" id="vWow">0.35</span></div>
+  <div class="k"><label data-p="tone">TONE</label><input type="range" id="pTone" min="0" max="1" step="0.01" value="0.45"><span class="val" id="vTone">0.45</span></div>
+  <div class="k"><label data-p="mix">MIX</label><input type="range" id="pMix" min="0" max="1" step="0.01" value="0.6"><span class="val" id="vMix">0.60</span></div>
+  <div class="res" id="echoRes"></div>
+</section>
+
+<section>
+  <h2><span class="no">4</span>MIDI</h2>
+  <p class="note">許可を求めてくる。接続した機器が出るか、CCが届くかを見る。<b>「MIDI割当」を押してからツマミを回すと、上のエコーがそれで動く。</b></p>
+  <button class="go" id="bMidi">MIDI を有効にする</button>
+  <button id="bLearn" disabled>MIDI割当：次に動かしたツマミ → TIME</button>
+  <div class="res" id="midiRes"></div>
+  <div id="log"></div>
+</section>
+
+<section>
+  <h2><span class="no">5</span>環境</h2>
+  <table id="env"></table>
+</section>
+
+<button id="bCopy">結果を全部コピー</button>
+<p class="sub"><a href="./">← サンプラーに戻る</a> ・ <a href="./check.html">PWA診断</a></p>
+
+<script>
+/* ============================ 共通 ============================ */
+var $ = function(id){ return document.getElementById(id) };
+var REPORT = {};
+function logln(s){
+  var l = $('log');
+  l.textContent += s + '\n';
+  if (l.textContent.length > 8000) l.textContent = l.textContent.slice(-6000);
+  l.scrollTop = l.scrollHeight;
+}
+function fmt(n, d){ return n === null || n === undefined || isNaN(n) ? '—' : n.toFixed(d === undefined ? 1 : d) }
+
+/* ============================ Worklet ソース ============================ */
+/* 1ファイルで完結させたいので Blob URL で読ませる */
+var WORKLET_SRC = `
+/* AudioWorkletGlobalScope に performance は存在しない（Chrome 158 で実測確認）。
+   renderCapacity API も無い。使えるのは Date だけ。
+   1ms 分解能は 1ブロック(2.7ms)には粗すぎるので、300ブロック(約0.8秒)にわたって
+   積算してから負荷率を出す。個々のブロックでは 0 か 1 しか出ないが、
+   多数ブロックの和は実処理時間に収束する。 */
+const NOW = function(){ return Date.now() };
+const REPORT_BLOCKS = 300;
+
+/* --- グラニュラー負荷テスト --- */
+class GrainLoad extends AudioWorkletProcessor {
+  constructor(){
+    super();
+    this.voices = 0;
+    const N = Math.floor(sampleRate * 0.5);
+    this.buf = new Float32Array(N);
+    for (let i = 0; i < N; i++){
+      // 倍音のある素材。単なる sin より現実的な負荷になる
+      this.buf[i] = (Math.sin(i*0.021) + 0.5*Math.sin(i*0.052) + 0.25*Math.sin(i*0.133)) * 0.3;
+    }
+    this.MAX = 512;
+    this.pos = new Float32Array(this.MAX);
+    this.inc = new Float32Array(this.MAX);
+    for (let i = 0; i < this.MAX; i++){
+      this.pos[i] = Math.random() * N;
+      this.inc[i] = 0.4 + Math.random() * 1.6;
+    }
+    this.sumMs = 0; this.blocks = 0; this.maxMs = 0;
+    this.port.onmessage = (e) => {
+      if (e.data.voices !== undefined) {
+        this.voices = Math.min(e.data.voices, this.MAX);
+        this.sumMs = 0; this.blocks = 0; this.maxMs = 0;   // 段が変わったら測り直す
+      }
+    };
+  }
+  process(inputs, outputs){
+    const t0 = NOW();
+    const out = outputs[0][0];
+    if (!out) return true;
+    const L = out.length, B = this.buf, BL = B.length, V = this.voices;
+    const TWO_PI = 6.283185307179586;
+    for (let v = 0; v < V; v++){
+      let p = this.pos[v];
+      const inc = this.inc[v];
+      for (let i = 0; i < L; i++){
+        const i0 = p | 0;
+        const f = p - i0;
+        const a = B[i0], b = B[i0 + 1 < BL ? i0 + 1 : 0];
+        const w = 0.5 - 0.5 * Math.cos(TWO_PI * (i / L));
+        out[i] += (a + (b - a) * f) * w * 0.004;
+        p += inc;
+        if (p >= BL - 1) p -= BL - 1;
+      }
+      this.pos[v] = p;
+    }
+    const dt = NOW() - t0;
+    this.sumMs += dt; this.blocks++;
+    if (dt > this.maxMs) this.maxMs = dt;
+    if (this.blocks >= REPORT_BLOCKS){
+      const budget = L / sampleRate * 1000;
+      this.port.postMessage({
+        avg: this.sumMs / (this.blocks * budget) * 100,
+        maxBlockMs: this.maxMs, blocks: this.blocks,
+        budget: budget, voices: V, sumMs: this.sumMs
+      });
+      this.sumMs = 0; this.blocks = 0; this.maxMs = 0;
+    }
+    return true;
+  }
+}
+registerProcessor('grainload', GrainLoad);
+
+/* --- RE-201 風テープエコー（3ヘッド）---
+   1プロセッサの中で LINES 本を独立に走らせる。
+   ノードをN個並べると各ノードは自分の時間しか測れず、
+   1本0.03ms は Date の 1ms 分解能では測れないため。
+   内部で束ねれば測定時間が合計になる。 */
+class TapeEcho extends AudioWorkletProcessor {
+  static get parameterDescriptors(){
+    return [
+      { name:'time', defaultValue:0.28, minValue:0.02, maxValue:1.0,  automationRate:'k-rate' },
+      { name:'fb',   defaultValue:0.55, minValue:0,    maxValue:1.15, automationRate:'k-rate' },
+      { name:'wow',  defaultValue:0.35, minValue:0,    maxValue:1,    automationRate:'k-rate' },
+      { name:'tone', defaultValue:0.45, minValue:0,    maxValue:1,    automationRate:'k-rate' },
+      { name:'mix',  defaultValue:0.6,  minValue:0,    maxValue:1,    automationRate:'k-rate' }
+    ];
+  }
+  constructor(){
+    super();
+    this.MAXLINES = 16;
+    this.lines = 1;
+    this.N = Math.ceil(sampleRate * 1.0);
+    // 走らせる可能性のある分だけ最初に確保する（process() 内で確保しない）
+    this.d   = [];
+    this.w   = new Int32Array(this.MAXLINES);
+    this.lp  = new Float32Array(this.MAXLINES);
+    this.hp  = new Float32Array(this.MAXLINES);
+    this.ph1 = new Float32Array(this.MAXLINES);
+    this.ph2 = new Float32Array(this.MAXLINES);
+    this.off = new Float32Array(this.MAXLINES);
+    for (let i = 0; i < this.MAXLINES; i++){
+      this.d.push(new Float32Array(this.N));
+      this.ph1[i] = i * 0.11;              // 位相をずらす
+      this.ph2[i] = i * 0.37;
+      this.off[i] = 1 + i * 0.017;         // TIME を少しずつずらす
+    }
+    this.sumMs = 0; this.blocks = 0; this.maxMs = 0;
+    this.HEADS = [1.0, 0.6666667, 0.3333333];
+    this.GAIN  = [1.0, 0.72, 0.5];
+    this.port.onmessage = (e) => {
+      if (e.data.lines !== undefined){
+        const want = Math.max(1, Math.min(this.MAXLINES, e.data.lines | 0));
+        // 増やす分の尾を消しておく
+        for (let i = this.lines; i < want; i++){ this.d[i].fill(0); this.lp[i] = 0; this.hp[i] = 0 }
+        this.lines = want;
+        this.sumMs = 0; this.blocks = 0; this.maxMs = 0;
+      }
+    };
+  }
+  process(inputs, outputs, prm){
+    const t0 = NOW();
+    const inp = inputs[0] && inputs[0][0];
+    const out = outputs[0][0];
+    if (!out) return true;
+    const L = out.length, sr = sampleRate, N = this.N, LN = this.lines;
+    const time = prm.time[0], fb = prm.fb[0], wow = prm.wow[0], tone = prm.tone[0], mix = prm.mix[0];
+    const lpC = 0.10 + tone * 0.55;
+    const w1 = 0.87 / sr, w2 = 6.1 / sr;
+    const TWO_PI = 6.283185307179586;
+    const H = this.HEADS, G = this.GAIN;
+    const outGain = 1 / Math.sqrt(LN);
+    /* 3ヘッドの合計ゲイン(1.0+0.72+0.5=2.22)をそのまま帰還させると
+       FEEDBK ツマミが2.2倍ホットになり、0.45 で既にユニティ利得＝勝手に育つ。
+       帰還経路だけ正規化して、ツマミ 0.9 付近で自己発振するようにする（RE-201 の挙動）。 */
+    const FBNORM = 1 / (G[0] + G[1] + G[2]) * 1.08;
+
+    for (let ln = 0; ln < LN; ln++){
+      const d = this.d[ln];
+      let w = this.w[ln], lp = this.lp[ln], hp = this.hp[ln];
+      let p1 = this.ph1[ln], p2 = this.ph2[ln];
+      const baseT = time * this.off[ln];
+      const isMain = (ln === 0);
+      for (let i = 0; i < L; i++){
+        const x = inp ? inp[i] : 0;
+        p1 += w1; if (p1 >= 1) p1 -= 1;
+        p2 += w2; if (p2 >= 1) p2 -= 1;
+        const mod = (Math.sin(p1 * TWO_PI) * 0.0045 + Math.sin(p2 * TWO_PI) * 0.0013) * wow;
+        let echo = 0;
+        for (let h = 0; h < 3; h++){
+          let rp = w - baseT * H[h] * (1 + mod) * sr;
+          while (rp < 0) rp += N;
+          const i0 = rp | 0;
+          const f = rp - i0;
+          const a = d[i0], b = d[i0 + 1 < N ? i0 + 1 : 0];
+          echo += (a + (b - a) * f) * G[h];
+        }
+        lp += lpC * (echo - lp);
+        hp += 0.0035 * (lp - hp);
+        const e = lp - hp;
+        let sfb = e * fb * FBNORM;
+        sfb = sfb / (1 + Math.abs(sfb) * 0.6);   // 発振しても破綻しないよう飽和
+        d[w] = x + sfb;
+        w = w + 1 < N ? w + 1 : 0;
+        // 1本目だけドライを混ぜる。残りはウェットのみ足す
+        out[i] += (isMain ? x * (1 - mix * 0.7) : 0) * outGain + e * mix * outGain;
+      }
+      this.w[ln] = w; this.lp[ln] = lp; this.hp[ln] = hp;
+      this.ph1[ln] = p1; this.ph2[ln] = p2;
+    }
+
+    const dt = NOW() - t0;
+    this.sumMs += dt; this.blocks++;
+    if (dt > this.maxMs) this.maxMs = dt;
+    if (this.blocks >= REPORT_BLOCKS){
+      const budget = L / sr * 1000;
+      this.port.postMessage({
+        avg: this.sumMs / (this.blocks * budget) * 100,
+        maxBlockMs: this.maxMs, budget: budget, sumMs: this.sumMs,
+        blocks: this.blocks, lines: LN
+      });
+      this.sumMs = 0; this.blocks = 0; this.maxMs = 0;
+    }
+    return true;
+  }
+}
+registerProcessor('tapeecho', TapeEcho);
+`;
+var workletURL = URL.createObjectURL(new Blob([WORKLET_SRC], {type:'text/javascript'}));
+
+/* ============================ 1. レイテンシ ============================ */
+$('bLat').addEventListener('click', async function(){
+  this.disabled = true;
+  var hints = [
+    ['interactive', 'interactive'],
+    ['balanced',    'balanced'],
+    ['0.005 秒',    0.005],
+    ['0.010 秒',    0.01],
+    ['0.020 秒',    0.02]
+  ];
+  var lines = [], best = Infinity, bestName = '';
+  for (var i = 0; i < hints.length; i++){
+    var name = hints[i][0], hint = hints[i][1];
+    try {
+      var c = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: hint });
+      // 実際に動かさないと outputLatency が埋まらない実装がある
+      var o = c.createOscillator(), g = c.createGain();
+      g.gain.value = 0; o.connect(g); g.connect(c.destination); o.start();
+      await c.resume().catch(function(){});
+      await new Promise(function(r){ setTimeout(r, 260) });
+      var base = c.baseLatency || 0;
+      var outl = c.outputLatency || 0;
+      var total = (base + outl) * 1000;
+      lines.push(name.padEnd(12) + ' base=' + fmt(base*1000) + 'ms out=' + fmt(outl*1000) +
+                 'ms 合計=' + fmt(total) + 'ms @' + c.sampleRate + 'Hz');
+      if (total > 0 && total < best){ best = total; bestName = name }
+      o.stop(); await c.close();
+    } catch (e){ lines.push(name + ' → 失敗: ' + e.message) }
+  }
+  var cls = best < 50 ? 'ok' : best < 100 ? 'warn' : 'ng';
+  var verdict = best < 50 ? '演奏できる' : best < 100 ? '微妙。ビート制作寄りなら可' : 'live演奏は厳しい';
+  $('latBig').className = 'big ' + cls;
+  $('latBig').textContent = fmt(best) + ' ms  (' + verdict + ')';
+  $('latRes').innerHTML = '<b>最良: ' + bestName + '</b>\n' + lines.join('\n');
+  REPORT.latency = { bestMs: best, bestHint: bestName, detail: lines };
+  this.disabled = false;
+});
+
+/* ============================ 2. CPU ランプ ============================ */
+var cpuCtx = null, cpuNode = null, cpuTimer = null;
+var cpuState = { voices: 0, ceiling: null, last: null };
+
+$('bCpu').addEventListener('click', async function(){
+  this.disabled = true; $('bCpuStop').disabled = false;
+  $('cpuRes').textContent = '起動中…';
+  try {
+    cpuCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    await cpuCtx.resume();
+    await cpuCtx.audioWorklet.addModule(workletURL);
+    cpuNode = new AudioWorkletNode(cpuCtx, 'grainload', { outputChannelCount:[1] });
+    var g = cpuCtx.createGain(); g.gain.value = 0.12;   // 音は小さく出す（動いてる証拠として）
+    cpuNode.connect(g); g.connect(cpuCtx.destination);
+
+    cpuState = { voices: 8, ceiling: null, last: null };
+    cpuNode.port.postMessage({ voices: cpuState.voices });
+    var hist = [];
+    cpuNode.port.onmessage = function(e){
+      var d = e.data;
+      cpuState.last = d;
+      var pct = Math.min(100, d.avg);
+      $('cpuBar').style.width = pct + '%';
+      $('cpuBar').style.background = d.avg < 50 ? 'var(--ok)' : d.avg < 75 ? 'var(--warn)' : 'var(--ng)';
+      $('cpuBig').className = 'big ' + (d.avg < 50 ? 'ok' : d.avg < 75 ? 'warn' : 'ng');
+      $('cpuBig').textContent = d.voices + ' grains / 負荷 ' + fmt(d.avg) + '%';
+      var overBudget = d.maxBlockMs > d.budget;
+      $('cpuRes').innerHTML = '予算 ' + fmt(d.budget, 2) + 'ms/ブロック（' + d.blocks + 'ブロック積算）\n' +
+        '負荷 ' + fmt(d.avg) + '%  実処理 ' + d.sumMs + 'ms / 持ち時間 ' + fmt(d.blocks*d.budget) + 'ms\n' +
+        '最悪の1ブロック ' + d.maxBlockMs + 'ms' + (overBudget ? ' ← 予算オーバー（音が途切れる）' : '') + '\n\n' +
+        hist.slice(-9).join('\n');
+      if (d.voices === cpuState.voices){
+        var line = 'grains=' + String(d.voices).padStart(3) + ' 負荷=' + fmt(d.avg).padStart(5) + '% 最悪=' + d.maxBlockMs + 'ms';
+        if (!hist.length || hist[hist.length-1].indexOf('grains=' + String(d.voices).padStart(3) + ' ') !== 0) hist.push(line);
+        else hist[hist.length-1] = line;
+      }
+    };
+    // 1.2秒ごとにグレインを増やしていく
+    cpuTimer = setInterval(function(){
+      var d = cpuState.last;
+      if (!d) return;
+      if (d.avg > 70 || d.maxBlockMs > d.budget * 2){
+        cpuState.ceiling = cpuState.voices;
+        clearInterval(cpuTimer); cpuTimer = null;
+        $('cpuBig').className = 'big ' + (cpuState.voices >= 64 ? 'ok' : cpuState.voices >= 24 ? 'warn' : 'ng');
+        $('cpuBig').textContent = '上限 ' + cpuState.voices + ' grains';
+        REPORT.cpu = { ceilingGrains: cpuState.voices, avgLoadPct: d.avg, maxBlockMs: d.maxBlockMs,
+                       budgetMs: d.budget, hist: hist };
+        logln('[CPU] 上限 ' + cpuState.voices + ' grains (avg ' + fmt(d.avg) + '%)');
+        return;
+      }
+      if (cpuState.voices >= 512){ clearInterval(cpuTimer); cpuTimer = null; REPORT.cpu = { ceilingGrains: '512+', hist: hist }; return }
+      cpuState.voices = cpuState.voices < 32 ? cpuState.voices + 8 : Math.round(cpuState.voices * 1.4);
+      cpuNode.port.postMessage({ voices: cpuState.voices });
+    }, 1200);
+  } catch (e){
+    $('cpuRes').textContent = '失敗: ' + e.message;
+    REPORT.cpu = { error: e.message };
+    this.disabled = false; $('bCpuStop').disabled = true;
+  }
+});
+$('bCpuStop').addEventListener('click', async function(){
+  if (cpuTimer){ clearInterval(cpuTimer); cpuTimer = null }
+  if (cpuCtx){ try { await cpuCtx.close() } catch(e){} cpuCtx = null; cpuNode = null }
+  this.disabled = true; $('bCpu').disabled = false;
+});
+
+/* ============================ 3. テープエコー ============================ */
+var ecCtx = null, ecNode = null, ecSrcTimer = null, ecNodes = [], ecCount = 1, ecIn = null;
+var PARAMS = ['time','fb','wow','tone','mix'];
+var UI = { time:['pTime','vTime'], fb:['pFb','vFb'], wow:['pWow','vWow'], tone:['pTone','vTone'], mix:['pMix','vMix'] };
+
+function showVal(p){
+  var v = parseFloat($(UI[p][0]).value);
+  $(UI[p][1]).textContent = p === 'time' ? Math.round(v*1000) + 'ms' : v.toFixed(2);
+}
+function applyParam(p){
+  showVal(p);
+  if (ecCtx && ecNodes.length) {
+    var v = parseFloat($(UI[p][0]).value);
+    for (var i = 0; i < ecNodes.length; i++){
+      try { ecNodes[i].parameters.get(p).setTargetAtTime(v, ecCtx.currentTime, 0.02) } catch(e){}
+    }
+  }
+}
+PARAMS.forEach(function(p){
+  $(UI[p][0]).addEventListener('input', function(){ applyParam(p) });
+  showVal(p);
+});
+
+function setLines(n){
+  ecCount = n;
+  if (ecNode) ecNode.port.postMessage({ lines: n });
+}
+
+document.querySelectorAll('#mulRow button').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('#mulRow button').forEach(function(x){ x.classList.remove('on') });
+    this.classList.add('on');
+    setLines(parseInt(this.dataset.n, 10));
+    if (ecNode) $('echoRes').textContent = '\u00d7' + ecCount + ' \u672c\u306b\u5909\u66f4\u3002\u6e2c\u5b9a\u4e2d\u2026';
+  });
+});
+
+$('bEcho').addEventListener('click', async function(){
+  this.disabled = true; $('bEchoStop').disabled = false;
+  try {
+    ecCtx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    await ecCtx.resume();
+    await ecCtx.audioWorklet.addModule(workletURL);
+    ecIn = ecCtx.createGain(); ecIn.gain.value = 1;
+    ecNode = new AudioWorkletNode(ecCtx, 'tapeecho', { numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1] });
+    ecNodes = [ecNode];
+    PARAMS.forEach(function(p){ ecNode.parameters.get(p).value = parseFloat($(UI[p][0]).value) });
+    var outG = ecCtx.createGain(); outG.gain.value = 0.5;
+    ecIn.connect(ecNode); ecNode.connect(outG); outG.connect(ecCtx.destination);
+    ecNode.port.postMessage({ lines: ecCount });
+
+    ecNode.port.onmessage = function(e){
+      var d = e.data;
+      // d.avg は d.lines 本ぜんぶの合計負荷
+      var floor = 1 / (d.blocks * d.budget) * 100;      // Date の 1ms 分解能による測定下限
+      var ok = d.sumMs > 0;
+      var per = ok ? fmt(d.avg / d.lines, 2) + '%' : '<' + fmt(floor / d.lines, 3) + '%';
+      var est = ok ? '<b>' + Math.max(1, Math.floor(70 / (d.avg / d.lines))) + ' \u672c</b>'
+                   : '\u2014\uff08\u672c\u6570\u3092\u5897\u3084\u3057\u3066\u6e2c\u308b\uff09';
+      $('echoRes').innerHTML =
+        '<b>\u00d7' + d.lines + ' \u672c\u3000\u5408\u8a08 ' + (ok ? fmt(d.avg) + '%' : '<' + fmt(floor,2) + '%') + '</b>\n' +
+        '1\u672c\u3042\u305f\u308a: ' + per + '\n' +
+        '\u5b9f\u51e6\u7406 ' + d.sumMs + 'ms / \u6301\u3061\u6642\u9593 ' + fmt(d.blocks*d.budget) + 'ms\n' +
+        '\u6700\u60aa\u306e1\u30d6\u30ed\u30c3\u30af ' + d.maxBlockMs + 'ms\uff08\u4e88\u7b97 ' + fmt(d.budget,2) + 'ms\uff09' +
+        (d.maxBlockMs > d.budget ? ' \u2190 \u4e88\u7b97\u30aa\u30fc\u30d0\u30fc\u3002\u97f3\u304c\u9014\u5207\u308c\u3066\u308b\u306f\u305a' : '') + '\n' +
+        '70%\u3092\u4e0a\u9650\u3068\u3059\u308b\u3068: ' + est;
+      REPORT.echo = REPORT.echo || {};
+      REPORT.echo['x' + d.lines] = { totalPct: ok ? d.avg : ('<' + floor.toFixed(2)),
+                                     perLinePct: ok ? d.avg / d.lines : null,
+                                     sumMs: d.sumMs, maxBlockMs: d.maxBlockMs, budgetMs: d.budget };
+    };
+
+    // 入力：短い減衰音を一定間隔で打つ（エコーの尻尾が聴こえるように）
+    var tick = function(){
+      if (!ecCtx) return;
+      var t = ecCtx.currentTime + 0.02;
+      var o = ecCtx.createOscillator(), g = ecCtx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(600 + Math.random()*500, t);
+      o.frequency.exponentialRampToValueAtTime(180, t + 0.1);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      o.connect(g); g.connect(ecIn);
+      o.start(t); o.stop(t + 0.2);
+    };
+    tick();
+    ecSrcTimer = setInterval(tick, 1500);
+    $('echoRes').textContent = '鳴ってる。ツマミを動かして音を確かめて。FEEDBK を 1.0 超にすると発振する（飽和で潰れるので壊れない）。';
+  } catch (e){
+    $('echoRes').textContent = '失敗: ' + e.message;
+    REPORT.echo = { error: e.message };
+    this.disabled = false; $('bEchoStop').disabled = true;
+  }
+});
+$('bEchoStop').addEventListener('click', async function(){
+  if (ecSrcTimer){ clearInterval(ecSrcTimer); ecSrcTimer = null }
+  if (ecCtx){ try { await ecCtx.close() } catch(e){} ecCtx = null; ecNode = null; ecNodes = []; ecIn = null }
+  this.disabled = true; $('bEcho').disabled = false;
+});
+
+/* ============================ 4. MIDI ============================ */
+var midiAccess = null, learnTarget = null, ccMap = {};
+var ccStats = {};
+
+$('bMidi').addEventListener('click', async function(){
+  this.disabled = true;
+  if (!navigator.requestMIDIAccess){
+    $('midiRes').innerHTML = '<b>✗ このブラウザに Web MIDI が無い</b>\niOS Safari は未対応。Android は Chrome を使う。';
+    REPORT.midi = { supported: false };
+    this.disabled = false; return;
+  }
+  try {
+    midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    var render = function(){
+      var ins = [], outs = [];
+      midiAccess.inputs.forEach(function(p){
+        ins.push('  IN  ' + (p.name||'?') + ' / ' + (p.manufacturer||'-') + ' [' + p.state + '/' + p.connection + ']');
+      });
+      midiAccess.outputs.forEach(function(p){
+        outs.push('  OUT ' + (p.name||'?') + ' / ' + (p.manufacturer||'-') + ' [' + p.state + ']');
+      });
+      var n = ins.length;
+      $('midiRes').innerHTML = (n ? '<b>✓ 入力 ' + n + '台</b>' : '<b>! 入力が0台</b>（USB-OTGで挿したか / BLEはOS側でペアリング済みか）') +
+        '\n' + ins.concat(outs).join('\n');
+      REPORT.midi = { supported: true, inputs: ins, outputs: outs };
+      $('bLearn').disabled = !n;
+    };
+    render();
+    midiAccess.onstatechange = function(e){
+      logln('[state] ' + e.port.name + ' → ' + e.port.state + '/' + e.port.connection);
+      render();
+    };
+    midiAccess.inputs.forEach(function(p){
+      p.onmidimessage = function(m){
+        var d = m.data, st = d[0] & 0xf0, ch = (d[0] & 0x0f) + 1;
+        if (st === 0xf8) return;                       // clock は流量が多いので出さない
+        var kind = st === 0x90 ? 'NOTE ON ' : st === 0x80 ? 'NOTE OFF' :
+                   st === 0xb0 ? 'CC      ' : st === 0xe0 ? 'PITCH   ' : 'st=0x' + st.toString(16);
+        logln(kind + ' ch' + ch + ' ' + d[1] + ' ' + (d[2] === undefined ? '' : d[2]) +
+              '  (' + (p.name||'?') + ')');
+        if (st === 0xb0){
+          var key = ch + ':' + d[1];
+          ccStats[key] = (ccStats[key] || 0) + 1;
+          if (learnTarget){
+            ccMap[key] = learnTarget;
+            logln('>>> 割当: CC' + d[1] + '(ch' + ch + ') → ' + learnTarget.toUpperCase());
+            $('bLearn').textContent = 'MIDI割当：CC' + d[1] + ' → ' + learnTarget.toUpperCase() + '（押すと再割当）';
+            document.querySelector('.k label[data-p=' + learnTarget + ']').parentNode.classList.remove('learn');
+            learnTarget = null;
+            REPORT.midiMap = ccMap;
+          }
+          var tgt = ccMap[key];
+          if (tgt){
+            var el = $(UI[tgt][0]);
+            var lo = parseFloat(el.min), hi = parseFloat(el.max);
+            el.value = lo + (hi - lo) * (d[2] / 127);
+            applyParam(tgt);
+          }
+        }
+      };
+    });
+  } catch (e){
+    $('midiRes').innerHTML = '<b>✗ 拒否か失敗: ' + e.name + '</b>\n' + e.message +
+      '\nChrome 124 以降は許可制。アドレスバー左の鍵アイコンから許可する。';
+    REPORT.midi = { supported: true, error: e.name + ': ' + e.message };
+  }
+  this.disabled = false;
+});
+
+$('bLearn').addEventListener('click', function(){
+  learnTarget = 'time';
+  document.querySelector('.k label[data-p=time]').parentNode.classList.add('learn');
+  this.textContent = 'MIDI割当：待ち受け中…ツマミを回して';
+  logln('--- MIDI learn: 次に来たCCを TIME に割り当てる ---');
+});
+
+/* ============================ 5. 環境 ============================ */
+(async function(){
+  var rows = [];
+  var add = function(k, v){ rows.push([k, v]) };
+  add('User-Agent', navigator.userAgent);
+  add('画面', innerWidth + '×' + innerHeight + ' @' + devicePixelRatio + 'x');
+  add('論理コア', navigator.hardwareConcurrency || '不明');
+  add('メモリ(GB)', navigator.deviceMemory || '非公開');
+  var hasAW = false;
+  try { hasAW = !!(window.AudioContext && 'audioWorklet' in window.AudioContext.prototype) } catch(e){}
+  add('AudioWorklet', hasAW ? 'あり' : 'なし');
+  add('Web MIDI', navigator.requestMIDIAccess ? 'あり' : 'なし');
+  add('Web Bluetooth', navigator.bluetooth ? 'あり（BLE-MIDI自前実装の逃げ道）' : 'なし');
+  add('Web USB', navigator.usb ? 'あり' : 'なし');
+  add('Wake Lock', navigator.wakeLock ? 'あり（演奏中に画面を消さない）' : 'なし');
+  add('Storage', navigator.storage && navigator.storage.estimate ? 'あり' : 'なし');
+  if (navigator.storage && navigator.storage.estimate){
+    try { var est = await navigator.storage.estimate();
+      add('空き容量', Math.round((est.quota - est.usage)/1048576) + ' MB / ' + Math.round(est.quota/1048576) + ' MB');
+    } catch(e){}
+  }
+  add('display-mode', matchMedia('(display-mode: standalone)').matches ? 'standalone（アプリ起動）' : 'browser（タブ）');
+  var t = $('env');
+  rows.forEach(function(r){
+    var tr = document.createElement('tr');
+    var a = document.createElement('td'); a.textContent = r[0];
+    var b = document.createElement('td'); b.className = 'v'; b.textContent = r[1];
+    tr.appendChild(a); tr.appendChild(b); t.appendChild(tr);
+  });
+  REPORT.env = rows.reduce(function(o, r){ o[r[0]] = r[1]; return o }, {});
+})();
+
+/* ============================ コピー ============================ */
+$('bCopy').addEventListener('click', async function(){
+  REPORT.ccSeen = ccStats;
+  var txt = '=== bench ' + new Date().toISOString() + ' ===\n' + JSON.stringify(REPORT, null, 2) +
+            '\n\n--- midi log ---\n' + $('log').textContent;
+  try { await navigator.clipboard.writeText(txt); this.textContent = 'コピーした ✓' }
+  catch(e){ logln(txt) ; this.textContent = 'ログに出した（長押しで選択）' }
+});
+</script>
+</body>
+</html>
