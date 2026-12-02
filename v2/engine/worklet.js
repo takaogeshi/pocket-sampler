@@ -206,11 +206,15 @@ class Engine extends AudioWorkletProcessor {
         let slot = -1;
         for (let k = 0; k < MAXGRAIN; k++) if (!gs[k].on) { slot = k; break }
         if (slot < 0) break;
-        const centre = this.gPos * (this.bufLen - lenS - 2);
+        /* 有効範囲に折り返す。clamp にすると gPos=0 でジッタの負側が全部 0 に
+           張り付き、半分のグレインが同一位置＝周期的な定常音（サイン波）になる。 */
+        const span = Math.max(1, this.bufLen - lenS - 2);
+        const centre = this.gPos * span;
         const jit = (Math.random() * 2 - 1) * this.gSpread * this.bufLen;
         let p = centre + jit;
-        if (p < 0) p = 0;
-        if (p > this.bufLen - lenS - 2) p = Math.max(0, this.bufLen - lenS - 2);
+        if (p < 0) p = -p;                       // 折り返す
+        if (p > span) p = span - (p - span) % span;
+        if (p < 0 || p > span) p = Math.random() * span;   // それでも外れたら範囲内に散らす
         const g = gs[slot];
         g.on = true; g.pos = p; g.len = lenS; g.age = 0;
         g.rate = this.gPitch; g.amp = this.gGain * gNorm;
@@ -328,7 +332,7 @@ class Engine extends AudioWorkletProcessor {
         maxBlockMs: this.maxMs, budgetMs: budgetMs,
         grainCap: this.grainCap, grainAsk: this.grainCapAsk, grainLive: this.gLive,
         ecLines: this.ecLines, throttle: this.throttle, acted: acted,
-        blocks: this.blocks, sumMs: this.tAll,
+        blocks: this.blocks, sumMs: this.tAll, bufSec: this.bufLen / sr,
         peak: this.peak, clipPct: this.nSamp ? this.clip / this.nSamp * 100 : 0
       });
       this.blocks = 0; this.maxMs = 0;

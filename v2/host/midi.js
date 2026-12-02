@@ -1,4 +1,4 @@
-import { SPEC, DEFAULT_MAP } from './params.js?v2.0.3';
+import { SPEC, DEFAULT_MAP } from './params.js?v2.0.5';
 
 /* MIDI層。接続した瞬間から既定マッピングで効く。
    学習は「変えたい人のため」の機能で、動かすための前提ではない。 */
